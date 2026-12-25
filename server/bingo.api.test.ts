@@ -65,11 +65,12 @@ describe("bingo flow", () => {
     const first = await setPlayerMark(gameId, playerId, 3);
     expect(first.color).toBe("red");
     const second = await setPlayerMark(gameId, playerId, 3);
-    expect(second.color).toBe("amber");
+    expect(second.color).toBe("red");
+    expect(second.alreadyConfirmed).toBe(true);
 
     const d = await db();
     const row = await d.select().from(players).where(eq(players.id, playerId));
-    expect(row[0]?.marks).toMatchObject({ "3": "amber" });
+    expect(row[0]?.marks).toMatchObject({ "3": "red" });
   });
 
   it("行が揃うとビンゴ者として名前が返る", async () => {

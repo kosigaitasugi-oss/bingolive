@@ -71,14 +71,14 @@ export function BingoCardView({ card, theme, drawn, marks, bingoLines, onCellTap
             <button
               key={index}
               type="button"
-              disabled={!hit || !onCellTap}
-              onClick={() => hit && onCellTap?.(index)}
-              aria-label={isFree ? `FREE 中央マス${mark ? "" : ""}` : `${n ?? ""} ${hit ? "抽選済み タップで色変更" : "未抽選"}`}
+              disabled={!hit || !onCellTap || !!mark}
+              onClick={() => hit && !mark && onCellTap?.(index)}
+              aria-label={isFree ? `FREE 中央マス${mark ? " 確定済み" : " タップで確定"}` : `${n ?? ""} ${hit ? mark ? "確定済み" : "抽選済み タップで確定" : "未抽選"}`}
               className={cn(
                 "relative flex aspect-square items-center justify-center rounded-xl font-bold transition-colors duration-300",
-                hit && onCellTap && "active:scale-95",
+                hit && onCellTap && !mark && "active:scale-95",
                 justHit.has(index) && "cell-just-hit",
-                hit && !justHit.has(index) && "cell-glow",
+                hit && !mark && !justHit.has(index) && "cell-glow",
                 inBingo && "ring-[3px] ring-offset-2"
               )}
               style={
@@ -104,7 +104,7 @@ export function BingoCardView({ card, theme, drawn, marks, bingoLines, onCellTap
         })}
       </div>
       <p className="mt-3 text-center text-[11px]" style={{ color: theme.subtle }}>
-        光っているマスをタップすると色が変わります
+        光っているマスを1回タップすると確定します
       </p>
     </div>
   );

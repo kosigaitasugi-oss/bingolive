@@ -166,7 +166,7 @@
 
   /* 抽選済みマスの発光 */
   .cell-glow {
-    animation: cell-glow 1.4s ease-in-out infinite;
+    animation: cell-glow 2.8s ease-in-out infinite;
   }
   .cell-just-hit {
     animation: cell-hit 0.9s cubic-bezier(0.34, 1.56, 0.64, 1);

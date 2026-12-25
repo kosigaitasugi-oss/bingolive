@@ -9,7 +9,6 @@ import {
   generateGameCode,
   isCardThemeId,
   isMarkColor,
-  nextMarkColor,
   sanitizeMarks,
   shuffle,
   type CardCells,
@@ -166,7 +165,8 @@ export async function joinGame(gameId: string, name: string, theme: string) {
     name: trimmed,
     theme,
     card: generateCard(),
-    marks: { [String(12)]: "red" } satisfies Marks,
+    // FREE も最初は未確定。光ったマスと同じように参加者がタップして確定する。
+    marks: {} satisfies Marks,
   });
   return { playerId: id, state: await loadGameState(gameId) };
 }
@@ -190,14 +190,16 @@ export async function setPlayerMark(gameId: string, playerId: string, index: num
   }
   const current = sanitizeMarks(player.marks);
   const key = String(index);
-  const next = color && isMarkColor(color) ? color : nextMarkColor(current[key]);
+  // すでに確定済みのマスは何度押しても変化させない（冪等）。
+  if (current[key]) return { index, color: current[key], alreadyConfirmed: true };
+  const next = color && isMarkColor(color) ? color : "red";
   const marks: Marks = { ...current, [key]: next };
   const db = await requireDb();
   await db
     .update(players)
     .set({ marks, lastSeenAt: new Date() })
     .where(and(eq(players.gameId, gameId), eq(players.id, playerId)));
-  return { index, color: next };
+  return { index, color: next, alreadyConfirmed: false };
 }
 
 export async function touchPlayer(gameId: string, playerId: string) {

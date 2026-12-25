@@ -5,7 +5,7 @@
 - Frontend: React 19 + Tailwind 4 + wouter (`client/src/pages/Home.tsx`, `Host.tsx`, `Player.tsx`)
 - API: tRPC router `bingo.*` in `server/routers.ts`、DB アクセスは `server/bingo.ts`
 - DB: MySQL (Drizzle)。`games` / `players` / `draws`
-- 共有ロジック: `shared/bingo.ts`（カード生成、ビンゴ判定、テーマ、マーク色）
+- 共有ロジック: `shared/bingo.ts`（カード生成、ビンゴ判定、テーマ、確定マーク）
 - 同期: tRPC query の refetchInterval ポーリング（ホスト 1.5 秒、参加者 1.5 秒）。WebSocket は使わない（小規模会場で十分、運用が単純）。
 - QR コード: `qrcode` パッケージでブラウザ側生成。URL は `${location.origin}/play/${code}`。
 
@@ -25,7 +25,7 @@
 - `bingo.setMark({ gameId, playerId, index })` → マーク色を次の色へ
 - `bingo.touch({ gameId, playerId })` → 最終アクセス時刻更新（オンライン人数）
 
-ビンゴ判定はサーバーで全参加者について行い、最初にビンゴした抽選順でホストに表示する。
+ビンゴ判定はサーバーで全参加者について行い、最初にビンゴした抽選順でホストに表示する。抽選済みマスはゆっくり点滅し、参加者が一度タップすると `marks[index] = "red"` として確定する。確定済みマスへの再タップはサーバー側でも冪等に無視する。
 
 ## デザイン
 

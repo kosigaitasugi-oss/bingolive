@@ -11,7 +11,6 @@ import {
   columnOf,
   findBingoLines,
   normalizeGameCode,
-  nextMarkColor,
   type CardCells,
   type CardTheme,
   type Marks,
@@ -388,8 +387,9 @@ function PlayerGame({
 
   const handleTap = (index: number) => {
     const key = String(index);
-    const color = nextMarkColor(marks[key]);
-    const prev = marks[key];
+    // サーバー側でも冪等だが、画面上も一度確定したマスは押せない。
+    if (marks[key]) return;
+    const color = "red";
     setMarks(m => ({ ...m, [key]: color }));
     setMark.mutate(
       { gameId, playerId, index },
@@ -397,8 +397,7 @@ function PlayerGame({
         onError: () => {
           setMarks(m => {
             const copy = { ...m };
-            if (prev) copy[key] = prev;
-            else delete copy[key];
+            delete copy[key];
             return copy;
           });
           toast.error("色を変更できませんでした");
