@@ -8,18 +8,15 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { loginErrorMessage } from "./const";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
-
-// NOTE: About pages
-// - When the app has many pages, lazy-load them instead of importing each one above:
-//   `const Foo = lazy(() => import("./pages/Foo"))`, and wrap `<Switch>` in `<Suspense>`
-// - A page imported above is fetched on every load, and Preview requests each source file
-//   separately, so the number of requests grows with the number of pages
+import Host from "./pages/Host";
+import Player from "./pages/Player";
 
 function Router() {
-  // make sure to consider if you need authentication for certain routes
   return (
     <Switch>
       <Route path={"/"} component={Home} />
+      <Route path={"/host/:gameId"} component={Host} />
+      <Route path={"/play/:gameId"} component={Player} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
@@ -41,7 +38,7 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider
-        defaultTheme="light"
+        defaultTheme="dark"
         // switchable
       >
         <TooltipProvider>

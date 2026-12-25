@@ -1,0 +1,574 @@
+import { BingoCardView } from "@/components/bingo/BingoCardView";
+import { Brand } from "@/components/bingo/Brand";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { COLUMN_COLORS, forgetPlayer, getPlayerId, savePlayerId } from "@/lib/bingo-storage";
+import { playSfx, preloadSfx, unlockSfx, useSoundOn } from "@/lib/sfx";
+import { trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
+import {
+  CARD_THEMES,
+  columnOf,
+  findBingoLines,
+  normalizeGameCode,
+  nextMarkColor,
+  type CardCells,
+  type CardTheme,
+  type Marks,
+} from "@shared/bingo";
+import confetti from "canvas-confetti";
+import { Check, Loader2, LogOut, PartyPopper, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Link, useParams } from "wouter";
+
+const POLL_MS = 1500;
+const TOUCH_MS = 25_000;
+
+export default function Player() {
+  const params = useParams<{ gameId: string }>();
+  const gameId = normalizeGameCode(params.gameId ?? "");
+  const [playerId, setPlayerId] = useState<string | null>(() => getPlayerId(gameId));
+  const [unavailable, setUnavailable] = useState(false);
+
+  if (unavailable) {
+    return (
+      <GameUnavailable
+        gameId={gameId}
+        onRetry={() => {
+          setUnavailable(false);
+        }}
+      />
+    );
+  }
+
+  if (playerId) {
+    return (
+      <PlayerGame
+        key={playerId}
+        gameId={gameId}
+        playerId={playerId}
+        onLeave={() => {
+          forgetPlayer(gameId);
+          setPlayerId(null);
+        }}
+        onInvalid={() => {
+          forgetPlayer(gameId);
+          setPlayerId(null);
+        }}
+        onUnavailable={() => {
+          forgetPlayer(gameId);
+          setPlayerId(null);
+          setUnavailable(true);
+        }}
+      />
+    );
+  }
+  return (
+    <JoinForm
+      gameId={gameId}
+      onJoined={id => {
+        savePlayerId(gameId, id);
+        setPlayerId(id);
+      }}
+      onUnavailable={() => setUnavailable(true)}
+    />
+  );
+}
+
+function isNotFound(err: unknown) {
+  return (err as { data?: { code?: string } } | null)?.data?.code === "NOT_FOUND";
+}
+
+function GameUnavailable({ gameId, onRetry }: { gameId: string; onRetry: () => void }) {
+  return (
+    <Shell>
+      <Brand size="md" className="justify-center" />
+      <p className="font-round mt-8 text-xl font-black">このゲームは終了しています</p>
+      <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/60">
+        コード「{gameId}」のゲームは存在しないか、主催者が新しいゲームを開始しました。
+        会場の画面に表示されている新しいコードを読み取って、参加しなおしてください。
+      </p>
+      <div className="mt-6 flex gap-3">
+        <Button className="font-round" onClick={onRetry}>
+          もう一度確認する
+        </Button>
+        <Button asChild variant="outline" className="font-round border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white">
+          <Link href="/">ホームへ</Link>
+        </Button>
+      </div>
+    </Shell>
+  );
+}
+
+/* ---------------- 参加フォーム ---------------- */
+
+function JoinForm({
+  gameId,
+  onJoined,
+  onUnavailable,
+}: {
+  gameId: string;
+  onJoined: (playerId: string) => void;
+  onUnavailable: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [themeId, setThemeId] = useState<string>(CARD_THEMES[0].id);
+
+  const stateQ = trpc.bingo.state.useQuery(
+    { gameId },
+    { refetchInterval: 5000, retry: (count, err) => (isNotFound(err) ? false : count < 3) }
+  );
+
+  const join = trpc.bingo.join.useMutation({
+    onSuccess: ({ playerId }) => {
+      toast.success("参加しました！抽選が始まるまで待ってね");
+      onJoined(playerId);
+    },
+    onError: error => toast.error(error.message || "参加できませんでした"),
+  });
+
+  if (stateQ.isLoading) {
+    return (
+      <Shell>
+        <Loader2 className="h-8 w-8 animate-spin text-magenta" />
+      </Shell>
+    );
+  }
+
+  if (stateQ.error) {
+    if (isNotFound(stateQ.error)) {
+      return <GameUnavailable gameId={gameId} onRetry={onUnavailable} />;
+    }
+    return (
+      <Shell>
+        <p className="font-round text-lg font-bold">読み込めませんでした</p>
+        <Button className="font-round mt-4" onClick={() => stateQ.refetch()}>
+          もう一度
+        </Button>
+      </Shell>
+    );
+  }
+
+  const state = stateQ.data!;
+  const submitted = join.isPending;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      toast.error("名前を入力してください");
+      return;
+    }
+    join.mutate({ gameId, name: trimmed, theme: themeId });
+  };
+
+  return (
+    <Shell>
+      <form onSubmit={submit} className="w-full max-w-md">
+        <div className="text-center">
+          <Brand size="md" className="justify-center" />
+          <p className="font-round mt-4 text-white/60">
+            ゲーム <span className="font-display tracking-[0.2em] text-white">{gameId}</span> に参加します
+          </p>
+        </div>
+
+        <label className="font-round mt-8 block text-sm font-bold text-white/80" htmlFor="name">
+          ニックネーム（会場の画面に表示されます）
+        </label>
+        <Input
+          id="name"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          placeholder="例）ゆうき"
+          maxLength={30}
+          autoComplete="nickname"
+          className="font-round mt-2 h-14 rounded-2xl border-white/15 bg-stage-2 text-lg text-white placeholder:text-white/25"
+        />
+
+        <p className="font-round mt-6 text-sm font-bold text-white/80">カードデザインを選ぶ</p>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {CARD_THEMES.map(theme => (
+            <ThemeOption key={theme.id} theme={theme} selected={theme.id === themeId} onSelect={() => setThemeId(theme.id)} />
+          ))}
+        </div>
+
+        <div className="mt-6">
+          <ThemePreview theme={CARD_THEMES.find(t => t.id === themeId) ?? CARD_THEMES[0]} />
+        </div>
+
+        <Button
+          type="submit"
+          disabled={submitted}
+          className="font-round mt-6 h-16 w-full rounded-2xl bg-magenta text-xl font-black text-white shadow-[0_12px_40px_-8px_rgba(255,46,147,0.8)] hover:bg-magenta/90"
+        >
+          {submitted ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Sparkles className="mr-2 h-5 w-5" />}
+          このカードで参加する
+        </Button>
+        <p className="mt-3 text-center text-xs text-white/40">
+          すでに {state.drawnNumbers.length} 番が抽選済み ・ 参加後すぐ反映されます
+        </p>
+      </form>
+    </Shell>
+  );
+}
+
+function ThemeOption({ theme, selected, onSelect }: { theme: CardTheme; selected: boolean; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        "relative flex flex-col items-center gap-2 rounded-2xl border-2 p-2 transition-all",
+        selected ? "border-magenta bg-magenta/10" : "border-white/10 bg-white/[0.03] hover:border-white/25"
+      )}
+    >
+      <span
+        className="grid aspect-square w-full grid-cols-3 gap-1 rounded-xl p-1.5"
+        style={{ background: theme.bg, border: `1px solid ${theme.border}` }}
+      >
+        {Array.from({ length: 9 }, (_, i) => (
+          <span
+            key={i}
+            className="rounded-[3px]"
+            style={{
+              background: i % 4 === 0 ? theme.glow : theme.cellBg,
+              border: `1px solid ${theme.cellBorder}`,
+            }}
+          />
+        ))}
+      </span>
+      <span className="font-round text-xs font-bold text-white">{theme.name}</span>
+      {selected && (
+        <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-magenta">
+          <Check className="h-3 w-3 text-white" />
+        </span>
+      )}
+    </button>
+  );
+}
+
+function ThemePreview({ theme }: { theme: CardTheme }) {
+  return (
+    <div className="rounded-2xl p-4" style={{ background: theme.bg, border: `2px solid ${theme.border}` }}>
+      <div
+        className="font-round mb-3 rounded-xl py-1.5 text-center text-sm font-black tracking-[0.35em]"
+        style={{ background: theme.headerBg, color: theme.headerInk }}
+      >
+        BINGO
+      </div>
+      <div className="grid grid-cols-5 gap-1.5">
+        {Array.from({ length: 25 }, (_, i) => {
+          const hit = [0, 7, 12, 16, 23, 4].includes(i);
+          const free = i === 12;
+          return (
+            <div
+              key={i}
+              className={cn("flex aspect-square items-center justify-center rounded-lg", hit && "cell-glow")}
+              style={
+                {
+                  background: hit ? theme.glow : theme.cellBg,
+                  border: `1.5px solid ${hit ? theme.glow : theme.cellBorder}`,
+                  "--glow-soft": theme.glow + "99",
+                } as React.CSSProperties
+              }
+            >
+              {free && <span className="font-display text-[7px] text-white">FREE</span>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-center text-[11px]" style={{ color: theme.subtle }}>
+        {theme.description}
+      </p>
+    </div>
+  );
+}
+
+/* ---------------- カード画面 ---------------- */
+
+function PlayerGame({
+  gameId,
+  playerId,
+  onLeave,
+  onInvalid,
+  onUnavailable,
+}: {
+  gameId: string;
+  playerId: string;
+  onLeave: () => void;
+  onInvalid: () => void;
+  onUnavailable: () => void;
+}) {
+  const meQ = trpc.bingo.me.useQuery(
+    { gameId, playerId },
+    { staleTime: Infinity, refetchOnWindowFocus: false, retry: (count, err) => (isNotFound(err) ? false : count < 3) }
+  );
+  const stateQ = trpc.bingo.state.useQuery(
+    { gameId },
+    { refetchInterval: POLL_MS, retry: (count, err) => (isNotFound(err) ? false : count < 3) }
+  );
+  const touch = trpc.bingo.touch.useMutation();
+  const setMark = trpc.bingo.setMark.useMutation();
+  const leave = trpc.bingo.leave.useMutation();
+
+  // ビンゴの効果音（参加者側は levelup のみ）
+  const [soundOn, setSoundOn] = useSoundOn();
+  useEffect(() => {
+    preloadSfx("levelup");
+    // 最初の操作で自動再生の制限を解除しておく
+    const onFirst = () => unlockSfx("levelup");
+    window.addEventListener("pointerdown", onFirst, { once: true });
+    return () => window.removeEventListener("pointerdown", onFirst);
+  }, []);
+
+  const [marks, setMarks] = useState<Marks>({});
+  useEffect(() => {
+    if (meQ.data?.marks) setMarks(meQ.data.marks);
+  }, [meQ.data?.marks]);
+
+  // オンライン表示用に定期的にアクセスを記録
+  useEffect(() => {
+    touch.mutate({ gameId, playerId });
+    const t = setInterval(() => touch.mutate({ gameId, playerId }), TOUCH_MS);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId, playerId]);
+
+  // 自分がリセット済みゲームに属していない / ゲームが終了した
+  const invalid = isNotFound(meQ.error);
+  const gameGone = isNotFound(stateQ.error);
+  const onUnavailableRef = useRef(onUnavailable);
+  onUnavailableRef.current = onUnavailable;
+
+  useEffect(() => {
+    if (invalid) {
+      toast.error("参加情報が見つかりませんでした。もう一度参加してください");
+      onInvalid();
+    }
+  }, [invalid, onInvalid]);
+
+  useEffect(() => {
+    if (gameGone) onUnavailableRef.current();
+  }, [gameGone]);
+
+  const card = (meQ.data?.card ?? null) as CardCells | null;
+  const drawnSet = useMemo(() => new Set(stateQ.data?.drawnNumbers ?? []), [stateQ.data?.drawnNumbers]);
+  const latest = stateQ.data?.drawnNumbers.length ? stateQ.data.drawnNumbers[stateQ.data.drawnNumbers.length - 1] : null;
+  const bingoLines = useMemo(() => (card ? findBingoLines(card, drawnSet) : []), [card, drawnSet]);
+  const isBingo = bingoLines.length > 0;
+
+  // 新しい抽選の通知
+  const prevLatest = useRef<number | null | undefined>(undefined);
+  const [hitFlash, setHitFlash] = useState(0);
+  useEffect(() => {
+    if (!stateQ.data || !card) return;
+    const cur = latest;
+    if (prevLatest.current !== undefined && cur !== null && cur !== prevLatest.current) {
+      setHitFlash(Date.now());
+      if (card.includes(cur)) {
+        toast.success(`アタリ！ ${columnOf(cur)}-${cur} があなたのカードに`, { duration: 4000 });
+        vibrate();
+      }
+    }
+    prevLatest.current = cur;
+  }, [latest, card, stateQ.data]);
+
+  // ビンゴ演出（成立した瞬間だけ）
+  const wasBingo = useRef(false);
+  useEffect(() => {
+    if (isBingo && !wasBingo.current) {
+      fireConfetti();
+      vibrate();
+      playSfx("levelup");
+    }
+    wasBingo.current = isBingo;
+  }, [isBingo]);
+
+  const handleTap = (index: number) => {
+    const key = String(index);
+    const color = nextMarkColor(marks[key]);
+    const prev = marks[key];
+    setMarks(m => ({ ...m, [key]: color }));
+    setMark.mutate(
+      { gameId, playerId, index },
+      {
+        onError: () => {
+          setMarks(m => {
+            const copy = { ...m };
+            if (prev) copy[key] = prev;
+            else delete copy[key];
+            return copy;
+          });
+          toast.error("色を変更できませんでした");
+        },
+      }
+    );
+  };
+
+  if (invalid || gameGone) {
+    return <Shell><Loader2 className="h-8 w-8 animate-spin text-magenta" /></Shell>;
+  }
+
+  const handleLeave = () => {
+    leave.mutate({ gameId, playerId });
+    onLeave();
+  };
+
+  if (meQ.isLoading || stateQ.isLoading) {
+    return (
+      <Shell>
+        <Loader2 className="h-8 w-8 animate-spin text-magenta" />
+      </Shell>
+    );
+  }
+
+  if (!meQ.data || !stateQ.data || !card) {
+    return (
+      <Shell>
+        <p className="font-round text-lg font-bold">読み込めませんでした</p>
+        <Button
+          className="font-round mt-4"
+          onClick={() => {
+            meQ.refetch();
+            stateQ.refetch();
+          }}
+        >
+          もう一度
+        </Button>
+      </Shell>
+    );
+  }
+
+  const theme = CARD_THEMES.find(t => t.id === meQ.data.theme) ?? CARD_THEMES[0];
+  const letter = latest ? columnOf(latest) : null;
+  const iHaveIt = latest !== null && card.includes(latest);
+  const drawnCount = stateQ.data.drawnNumbers.length;
+
+  return (
+    <div className="relative min-h-[100dvh] bg-stage text-white">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: "radial-gradient(ellipse 80% 35% at 50% 0%, rgba(255,46,147,0.22), transparent 60%)",
+        }}
+      />
+
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-stage/85 backdrop-blur">
+        <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
+          <Brand size="sm" />
+          <div className="min-w-0">
+            <div className="truncate font-round text-base font-black leading-tight">{meQ.data.name} さん</div>
+            <div className="text-[11px] text-white/50">
+              {theme.name} カード ・ 抽選 {drawnCount}/75
+            </div>
+          </div>
+          <div className="ml-auto font-display text-sm tracking-[0.2em] text-white/60">{gameId}</div>
+          <button
+            type="button"
+            onClick={() => setSoundOn(!soundOn)}
+            aria-label={soundOn ? "効果音をオフにする" : "効果音をオンにする"}
+            className="text-white/60 hover:text-white"
+          >
+            {soundOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+          </button>
+        </div>
+        {isBingo && (
+          <div className="bingo-ribbon">
+            <div className="flex items-center justify-center gap-2 bg-stage/30 py-1.5 text-sm font-black text-stage">
+              <PartyPopper className="h-4 w-4" /> BINGO! ビンゴになりました！
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="relative z-10 mx-auto flex max-w-md flex-col gap-4 px-4 pb-28 pt-4">
+        {/* いまの番号 */}
+        <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
+          <div className="flex items-center gap-4">
+            <span className="font-round flex-1 text-xs font-bold tracking-[0.3em] text-white/45">いまの番号</span>
+            {latest ? (
+              <div key={latest} className="pop-in flex items-baseline gap-1.5" style={{ color: COLUMN_COLORS[letter!] }}>
+                <span className="font-display text-4xl leading-none" style={{ textShadow: `0 0 24px ${COLUMN_COLORS[letter!]}66` }}>
+                  {letter}
+                </span>
+                <span className="font-display text-6xl leading-none tabular-nums" style={{ textShadow: `0 0 30px ${COLUMN_COLORS[letter!]}66` }}>
+                  {latest}
+                </span>
+              </div>
+            ) : (
+              <div className="font-round text-right text-sm text-white/50">
+                まだ抽選は始まっていません。
+                <br />
+                主催者のスタートを待ってね
+              </div>
+            )}
+          </div>
+          {latest && (
+            <div
+              key={hitFlash}
+              className={cn(
+                "font-round mt-3 rounded-2xl px-3 py-2 text-center text-sm font-bold",
+                iHaveIt ? "bg-magenta/20 text-white" : "bg-white/5 text-white/45"
+              )}
+            >
+              {iHaveIt ? "この番号はあなたのカードにあります！光ったマスをタップ" : "あなたのカードにはありません"}
+            </div>
+          )}
+        </section>
+
+        {/* カード */}
+        <BingoCardView
+          card={card}
+          theme={theme}
+          drawn={drawnSet}
+          marks={marks}
+          bingoLines={bingoLines}
+          onCellTap={handleTap}
+          className="w-full"
+        />
+      </main>
+
+      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-white/5 bg-stage/90 backdrop-blur">
+        <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
+          <Link href="/" className="text-sm text-white/50 hover:text-white">
+            ホーム
+          </Link>
+          <button type="button" onClick={handleLeave} className="flex items-center gap-1 text-sm text-white/50 hover:text-white">
+            <LogOut className="h-4 w-4" /> 別のカードで参加しなおす
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center bg-stage px-5 py-10 text-white">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(255,46,147,0.25), transparent 60%)",
+        }}
+      />
+      <div className="relative z-10 flex w-full flex-col items-center">{children}</div>
+    </div>
+  );
+}
+
+function vibrate() {
+  try {
+    navigator.vibrate?.([80, 40, 160]);
+  } catch {
+    // unsupported
+  }
+}
+
+function fireConfetti() {
+  const colors = ["#ff2e93", "#ffd166", "#4fa3ff", "#33d17a", "#ffa033", "#8b5cf6"];
+  confetti({ particleCount: 180, spread: 110, origin: { y: 0.5 }, colors });
+  setTimeout(() => confetti({ particleCount: 120, angle: 60, spread: 70, origin: { x: 0, y: 0.7 }, colors }), 300);
+  setTimeout(() => confetti({ particleCount: 120, angle: 120, spread: 70, origin: { x: 1, y: 0.7 }, colors }), 500);
+}

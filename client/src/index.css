@@ -8,6 +8,18 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-display: "Archivo Black", "Zen Maru Gothic", sans-serif;
+  --font-round: "Zen Maru Gothic", "Noto Sans JP", sans-serif;
+  --font-serif-jp: "Shippori Mincho B1", "Zen Maru Gothic", serif;
+  --font-sans: "Noto Sans JP", "Zen Maru Gothic", system-ui, sans-serif;
+  --color-stage: #0b1020;
+  --color-stage-2: #121a33;
+  --color-magenta: #ff2e93;
+  --color-bingo-b: #4fa3ff;
+  --color-bingo-i: #ff4d4d;
+  --color-bingo-n: #f5f5f5;
+  --color-bingo-g: #33d17a;
+  --color-bingo-o: #ffa033;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -121,8 +133,15 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html,
+  body {
+    height: 100%;
+  }
   body {
     @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -138,6 +157,42 @@
 }
 
 @layer components {
+  .font-display {
+    font-family: var(--font-display);
+  }
+  .font-round {
+    font-family: var(--font-round);
+  }
+
+  /* 抽選済みマスの発光 */
+  .cell-glow {
+    animation: cell-glow 1.4s ease-in-out infinite;
+  }
+  .cell-just-hit {
+    animation: cell-hit 0.9s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .pop-in {
+    animation: pop-in 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .blink {
+    animation: blink 0.9s steps(2, start) infinite;
+  }
+  .bulb-row {
+    background-image: radial-gradient(circle at 8px 8px, #ffd166 3.2px, transparent 3.6px);
+    background-size: 28px 16px;
+    background-repeat: repeat-x;
+  }
+  .ticket-notch {
+    -webkit-mask:
+      radial-gradient(circle 12px at 0 50%, transparent 98%, black) left / 51% 100% no-repeat,
+      radial-gradient(circle 12px at 100% 50%, transparent 98%, black) right / 51% 100% no-repeat;
+  }
+  .bingo-ribbon {
+    background: linear-gradient(90deg, #ff2e93, #ff7a45, #ffd166, #33d17a, #4fa3ff, #8b5cf6, #ff2e93);
+    background-size: 300% 100%;
+    animation: ribbon 6s linear infinite;
+  }
+
   /**
    * Custom container utility that centers content and adds responsive padding.
    *
@@ -177,5 +232,66 @@
       padding-right: 2rem;
       max-width: 1280px; /* Standard content width */
     }
+  }
+}
+
+@keyframes cell-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--glow-soft, rgba(255, 46, 147, 0.55)), 0 0 10px 0 var(--glow-soft, rgba(255, 46, 147, 0.35));
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--glow-soft, rgba(255, 46, 147, 0.25)), 0 0 22px 6px var(--glow-soft, rgba(255, 46, 147, 0.55));
+  }
+}
+
+@keyframes cell-hit {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes blink {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes ribbon {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 300% 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell-glow,
+  .cell-just-hit,
+  .pop-in,
+  .blink,
+  .bingo-ribbon {
+    animation: none !important;
   }
 }

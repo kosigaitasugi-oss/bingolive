@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"ホーム"},{"path":"/host/:gameId","title":"ホスト抽選画面"},{"path":"/play/:gameId","title":"参加者ビンゴカード"}]}

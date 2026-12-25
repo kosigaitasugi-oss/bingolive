@@ -1,0 +1,409 @@
+import { Brand } from "@/components/bingo/Brand";
+import { NumberBoard } from "@/components/bingo/NumberBoard";
+import { QrTicket } from "@/components/bingo/QrTicket";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { COLUMN_COLORS, getHostToken, saveHostToken } from "@/lib/bingo-storage";
+import { playSfx, preloadSfx, stopSfx, useSoundOn } from "@/lib/sfx";
+import { trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
+import { columnOf, normalizeGameCode, MAX_NUMBER } from "@shared/bingo";
+import confetti from "canvas-confetti";
+import { Copy, Dices, Home as HomeIcon, RotateCcw, Trophy, Users, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Link, useLocation, useParams } from "wouter";
+
+const POLL_MS = 1500;
+/** ドラムロール (drumroll.mp3) の長さに合わせた抽選演出時間 */
+const ROLL_MS = 4500;
+
+export default function Host() {
+  const params = useParams<{ gameId: string }>();
+  const gameId = normalizeGameCode(params.gameId ?? "");
+  const [, navigate] = useLocation();
+  const [hostToken] = useState(() => getHostToken(gameId));
+
+  const stateQ = trpc.bingo.state.useQuery(
+    { gameId, hostToken: hostToken ?? undefined },
+    {
+      refetchInterval: POLL_MS,
+      retry: (count, err) => (err as { data?: { code?: string } })?.data?.code === "NOT_FOUND" ? false : count < 3,
+    }
+  );
+
+  const state = stateQ.data;
+  const drawnSet = useMemo(() => new Set(state?.drawnNumbers ?? []), [state?.drawnNumbers]);
+  const latest = state?.drawnNumbers.length ? state.drawnNumbers[state.drawnNumbers.length - 1] : null;
+  const isHost = !!state?.isHost;
+
+  // 抽選演出
+  const [rolling, setRolling] = useState(false);
+  const [rollDisplay, setRollDisplay] = useState<number>(1);
+  const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spinTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 効果音のオン / オフ（既定はオン）
+  const [soundOn, setSoundOn] = useSoundOn();
+  useEffect(() => {
+    preloadSfx("drumroll", "reveal", "levelup");
+  }, []);
+
+  const draw = trpc.bingo.draw.useMutation();
+
+  const handleDraw = useCallback(async () => {
+    if (!hostToken || rolling || !state) return;
+    if (state.remaining <= 0) {
+      toast("すべての番号を抽選しました");
+      return;
+    }
+    setRolling(true);
+    playSfx("drumroll");
+    setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER));
+    spinTimer.current = setInterval(() => setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER)), 70);
+
+    try {
+      const n = await draw.mutateAsync({ gameId, hostToken });
+      const finish = () => {
+        stopSfx("drumroll");
+        if (spinTimer.current) clearInterval(spinTimer.current);
+        setRolling(false);
+        if (n === null) {
+          toast("すべての番号を抽選しました");
+          return;
+        }
+        setRollDisplay(n);
+        playSfx("reveal");
+        stateQ.refetch();
+      };
+      // 最低でも演出時間を確保する
+      rollTimer.current = setTimeout(finish, ROLL_MS);
+    } catch (error) {
+      stopSfx("drumroll");
+      if (spinTimer.current) clearInterval(spinTimer.current);
+      setRolling(false);
+      toast.error(error instanceof Error ? error.message : "抽選できませんでした");
+    }
+  }, [hostToken, rolling, state, draw, gameId, stateQ]);
+
+  useEffect(
+    () => () => {
+      if (rollTimer.current) clearTimeout(rollTimer.current);
+      if (spinTimer.current) clearInterval(spinTimer.current);
+      stopSfx("drumroll");
+    },
+    []
+  );
+
+  // スペースキーでも抽選できるように（プレゼン操作向け）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return;
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, [role=dialog]")) return;
+      e.preventDefault();
+      handleDraw();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [handleDraw]);
+
+  // 新しいビンゴ者の演出
+  const knownWinners = useRef<Set<string> | null>(null);
+  const [celebrate, setCelebrate] = useState<{ name: string; order: number } | null>(null);
+  const celebrateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!state) return;
+    const winners = state.bingoWinners;
+    if (knownWinners.current === null) {
+      knownWinners.current = new Set(winners.map(w => w.id));
+      return;
+    }
+    const fresh = winners.filter(w => !knownWinners.current!.has(w.id));
+    if (fresh.length === 0) return;
+    fresh.forEach(w => knownWinners.current!.add(w.id));
+    const last = fresh[fresh.length - 1];
+    setCelebrate(last);
+    fireConfetti();
+    playSfx("levelup");
+    if (celebrateTimer.current) clearTimeout(celebrateTimer.current);
+    celebrateTimer.current = setTimeout(() => setCelebrate(null), 8000);
+  }, [state]);
+
+  const reset = trpc.bingo.reset.useMutation({
+    onSuccess: ({ gameId: newId, hostToken: newToken }) => {
+      saveHostToken(newId, newToken);
+      toast.success("新しいゲームを開始しました");
+      navigate(`/host/${newId}`, { replace: true });
+    },
+    onError: error => toast.error(error.message || "リセットできませんでした"),
+  });
+
+  const joinUrl = typeof window !== "undefined" ? `${window.location.origin}/play/${gameId}` : "";
+
+  const copyJoinUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(joinUrl);
+      toast.success("参加 URL をコピーしました");
+    } catch {
+      toast.error("コピーできませんでした");
+    }
+  };
+
+  if (stateQ.isLoading) {
+    return (
+      <FullScreen>
+        <Dices className="h-10 w-10 animate-spin text-magenta" />
+        <p className="font-round mt-4 text-white/70">読み込み中…</p>
+      </FullScreen>
+    );
+  }
+
+  if (stateQ.error || !state) {
+    const notFound = (stateQ.error as { data?: { code?: string } } | null)?.data?.code === "NOT_FOUND";
+    return (
+      <FullScreen>
+        <p className="font-round text-2xl font-bold text-white">{notFound ? "ゲームが見つかりません" : "読み込めませんでした"}</p>
+        <p className="mt-2 text-white/60">{notFound ? `ゲームコード「${gameId}」は存在しないか、終了しています。` : "通信状況を確認して、もう一度お試しください。"}</p>
+        <div className="mt-6 flex gap-3">
+          {!notFound && (
+            <Button onClick={() => stateQ.refetch()} className="font-round">
+              再読み込み
+            </Button>
+          )}
+          <Button asChild variant="outline" className="font-round border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white">
+            <Link href="/">
+              <HomeIcon className="mr-1 h-4 w-4" /> ホームへ
+            </Link>
+          </Button>
+        </div>
+      </FullScreen>
+    );
+  }
+
+  const displayNumber = rolling ? rollDisplay : latest;
+  const displayLetter = displayNumber ? columnOf(displayNumber) : null;
+  const ballColor = displayLetter ? COLUMN_COLORS[displayLetter] : "#ff2e93";
+  const onlineCount = state.players.filter(p => p.online).length;
+
+  return (
+    <div className="relative flex min-h-[100dvh] flex-col bg-stage text-white">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 70% 45% at 22% 0%, rgba(255,46,147,0.22), transparent 60%), radial-gradient(ellipse 50% 40% at 100% 100%, rgba(79,163,255,0.16), transparent 60%)",
+        }}
+      />
+
+      <header className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 sm:px-6">
+        <Link href="/" aria-label="ホーム">
+          <Brand size="sm" />
+        </Link>
+        <div className="flex items-center gap-2 rounded-full border border-white/15 px-3 py-1">
+          <span className="text-xs text-white/55">ゲームコード</span>
+          <span className="font-display text-lg tracking-[0.2em]">{gameId}</span>
+          <button type="button" onClick={copyJoinUrl} className="text-white/60 hover:text-white" aria-label="参加URLをコピー">
+            <Copy className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex items-center gap-2 rounded-full border border-white/15 px-3 py-1">
+          <Users className="h-4 w-4 text-bingo-g" />
+          <span className="font-display text-lg">{state.totalPlayers}</span>
+          <span className="text-xs text-white/55">人参加中</span>
+        </div>
+        {!isHost && (
+          <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-300">
+            閲覧モード：ホスト権限がないため抽選できません
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setSoundOn(!soundOn)}
+            aria-label={soundOn ? "効果音をオフにする" : "効果音をオンにする"}
+            title={soundOn ? "効果音：オン" : "効果音：オフ"}
+            className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
+          >
+            {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </Button>
+          {isHost && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="font-round border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                >
+                  <RotateCcw className="mr-1 h-4 w-4" /> 新規ゲーム
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent className="font-round">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>新しいゲームを開始しますか？</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    現在の抽選履歴（{state.drawnNumbers.length} 番）と、参加者 {state.totalPlayers} 人のカードがすべてリセットされます。この操作は元に戻せません。
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>キャンセル</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-magenta hover:bg-magenta/90"
+                    onClick={() => reset.mutate({ gameId, hostToken: hostToken ?? "" })}
+                  >
+                    リセットして開始
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </div>
+      </header>
+
+      <main className="relative z-10 flex flex-1 flex-col gap-4 px-4 pb-4 sm:px-6">
+        <div className="grid flex-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
+          {/* 抽選番号 */}
+          <section className="flex flex-col items-center justify-center rounded-[28px] border border-white/10 bg-white/[0.03] p-5 sm:p-8">
+            <p className="font-round text-sm font-bold tracking-[0.4em] text-white/50">
+              {latest === null ? "まだ抽選していません" : "でた番号"}
+            </p>
+            <div
+              key={rolling ? "rolling" : (latest ?? "none")}
+              className={cn("mt-3 flex items-baseline gap-3 transition-transform sm:gap-5", !rolling && displayNumber && "pop-in")}
+              aria-live="polite"
+            >
+              {displayNumber ? (
+                <>
+                  <span
+                    className="font-display text-[18vw] leading-none sm:text-[12vw] lg:text-[10vw]"
+                    style={{ color: ballColor, textShadow: `0 0 40px ${ballColor}66` }}
+                  >
+                    {displayLetter}
+                  </span>
+                  <span className="font-display text-[5vw] text-white/40">-</span>
+                  <span
+                    className={cn("font-display tabular-nums text-[30vw] leading-none sm:text-[20vw] lg:text-[17vw]", rolling && "blink")}
+                    style={{ color: rolling ? "#ffffff" : ballColor, textShadow: rolling ? undefined : `0 0 60px ${ballColor}55` }}
+                  >
+                    {displayNumber}
+                  </span>
+                </>
+              ) : (
+                <span className="font-display text-[28vw] leading-none text-white/15 sm:text-[18vw] lg:text-[15vw]">?</span>
+              )}
+            </div>
+            <p className="mt-4 h-6 text-sm text-white/50">
+              {latest !== null && !rolling ? `読み上げ：${displayLetter}、${latest}！` : "\u00a0"}
+            </p>
+
+            {isHost ? (
+              <button
+                type="button"
+                onClick={handleDraw}
+                disabled={rolling || state.remaining <= 0}
+                className={cn(
+                  "font-round group mt-6 flex h-24 w-full max-w-xl items-center justify-center gap-3 rounded-3xl text-3xl font-black text-white transition-all",
+                  "bg-magenta shadow-[0_16px_50px_-10px_rgba(255,46,147,0.9)] hover:brightness-110",
+                  "disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none",
+                  rolling && "scale-95"
+                )}
+              >
+                <Dices className={cn("h-9 w-9", rolling && "animate-spin")} />
+                {state.remaining <= 0 ? "全番号 抽選済み" : rolling ? "抽選中…" : "抽選する"}
+              </button>
+            ) : (
+              <p className="font-round mt-6 text-white/50">ホストの抽選を待っています</p>
+            )}
+            <p className="mt-3 text-xs text-white/40">
+              残り {state.remaining} / {MAX_NUMBER} 番 ・ スペースキーでも抽選できます
+            </p>
+          </section>
+
+          {/* QR・ビンゴ者 */}
+          <aside className="flex flex-col gap-4">
+            <div className="mx-auto w-full max-w-sm">
+              <QrTicket url={joinUrl} code={gameId} />
+              <p className="mt-2 text-center text-xs text-white/45">
+                参加者 {state.totalPlayers} 人 ・ いま接続中 {onlineCount} 人
+              </p>
+            </div>
+
+            <div className="flex-1 rounded-[28px] border border-white/10 bg-white/[0.03] p-4">
+              <div className="mb-3 flex items-center gap-2">
+                <Trophy className="h-5 w-5 text-amber-300" />
+                <h2 className="font-round text-lg font-bold">ビンゴした人</h2>
+                <span className="font-display ml-auto text-2xl text-amber-300">{state.bingoWinners.length}</span>
+              </div>
+              {state.bingoWinners.length === 0 ? (
+                <p className="py-6 text-center text-sm text-white/40">まだビンゴはいません。抽選を進めよう！</p>
+              ) : (
+                <ol className="flex max-h-[28vh] flex-col gap-2 overflow-y-auto lg:max-h-[30vh]">
+                  {[...state.bingoWinners].reverse().map(w => (
+                    <li
+                      key={w.id}
+                      className={cn(
+                        "pop-in font-round flex items-center gap-3 rounded-2xl px-4 py-3 text-xl font-black",
+                        w.order === 1 ? "bg-amber-300 text-stage" : "bg-magenta/15 text-white"
+                      )}
+                    >
+                      <span className={cn("font-display text-lg", w.order === 1 ? "text-stage" : "text-amber-300")}>
+                        {w.order === 1 ? "1st" : `${w.order}位`}
+                      </span>
+                      <span className="truncate">{w.name}</span>
+                      <span className="ml-auto text-sm font-bold opacity-60">BINGO!</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          </aside>
+        </div>
+
+        {/* 番号ボード */}
+        <section className="rounded-[24px] border border-white/10 bg-white/[0.02] p-3 sm:p-4">
+          <NumberBoard drawn={drawnSet} latest={latest} />
+        </section>
+      </main>
+
+      {/* ビンゴ演出 */}
+      {celebrate && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-stage/70 backdrop-blur-sm"
+          onClick={() => setCelebrate(null)}
+        >
+          <div className="bingo-ribbon font-display pop-in rounded-2xl bg-clip-text px-6 text-[16vw] leading-none text-transparent sm:text-[11vw]">
+            BINGO!
+          </div>
+          <div className="font-round pop-in mt-2 text-[7vw] font-black text-white sm:text-6xl">{celebrate.name} さん</div>
+          <div className="font-round mt-4 rounded-full bg-white/10 px-4 py-1 text-white/70">
+            {celebrate.order} 人目のビンゴ ・ タップで閉じる
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function fireConfetti() {
+  const colors = ["#ff2e93", "#ffd166", "#4fa3ff", "#33d17a", "#ffa033", "#8b5cf6"];
+  confetti({ particleCount: 160, spread: 100, origin: { y: 0.35 }, colors });
+  setTimeout(() => confetti({ particleCount: 120, angle: 60, spread: 80, origin: { x: 0, y: 0.6 }, colors }), 250);
+  setTimeout(() => confetti({ particleCount: 120, angle: 120, spread: 80, origin: { x: 1, y: 0.6 }, colors }), 400);
+}
+
+function FullScreen({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-stage px-6 text-center text-white">{children}</div>
+  );
+}
