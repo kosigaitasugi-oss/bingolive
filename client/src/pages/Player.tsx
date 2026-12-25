@@ -489,9 +489,6 @@ function PlayerGame({
             <span className="font-round flex-1 text-xs font-bold tracking-[0.3em] text-white/45">いまの番号</span>
             {latest ? (
               <div key={latest} className="pop-in flex items-baseline gap-1.5" style={{ color: COLUMN_COLORS[letter!] }}>
-                <span className="font-display text-4xl leading-none" style={{ textShadow: `0 0 24px ${COLUMN_COLORS[letter!]}66` }}>
-                  {letter}
-                </span>
                 <span className="font-display text-6xl leading-none tabular-nums" style={{ textShadow: `0 0 30px ${COLUMN_COLORS[letter!]}66` }}>
                   {latest}
                 </span>
