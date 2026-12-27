@@ -81,6 +81,23 @@ export function findBingoLines(card: CardCells, drawn: ReadonlySet<number>): num
   return lines.filter(line => line.every(isHit));
 }
 
+/** 1マスだけ未確定のライン（リーチ）を返す。ビンゴ成立ラインは除外する。 */
+export function findReachLines(card: CardCells, drawn: ReadonlySet<number>): number[][] {
+  const lines: number[][] = [];
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    lines.push(Array.from({ length: BOARD_SIZE }, (_, j) => i * BOARD_SIZE + j));
+    lines.push(Array.from({ length: BOARD_SIZE }, (_, j) => j * BOARD_SIZE + i));
+  }
+  lines.push([0, 6, 12, 18, 24]);
+  lines.push([4, 8, 12, 16, 20]);
+  const isHit = (idx: number) => {
+    if (idx === FREE_INDEX) return true;
+    const n = card[idx];
+    return n !== null && drawn.has(n);
+  };
+  return lines.filter(line => line.filter(isHit).length === BOARD_SIZE - 1);
+}
+
 export function isBingo(card: CardCells, drawn: ReadonlySet<number>): boolean {
   return findBingoLines(card, drawn).length > 0;
 }

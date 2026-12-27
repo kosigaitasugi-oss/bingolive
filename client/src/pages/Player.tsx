@@ -3,20 +3,20 @@ import { Brand } from "@/components/bingo/Brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { COLUMN_COLORS, forgetPlayer, getPlayerId, savePlayerId } from "@/lib/bingo-storage";
-import { playSfx, preloadSfx, unlockSfx, useSoundOn } from "@/lib/sfx";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import {
   CARD_THEMES,
   columnOf,
   findBingoLines,
+  findReachLines,
   normalizeGameCode,
   type CardCells,
   type CardTheme,
   type Marks,
 } from "@shared/bingo";
 import confetti from "canvas-confetti";
-import { Check, Loader2, PartyPopper, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { Check, Loader2, PartyPopper, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
@@ -332,16 +332,6 @@ function PlayerGame({
   const touch = trpc.bingo.touch.useMutation();
   const setMark = trpc.bingo.setMark.useMutation();
 
-  // ビンゴの効果音（参加者側は levelup のみ）
-  const [soundOn, setSoundOn] = useSoundOn();
-  useEffect(() => {
-    preloadSfx("levelup");
-    // 最初の操作で自動再生の制限を解除しておく
-    const onFirst = () => unlockSfx("levelup");
-    window.addEventListener("pointerdown", onFirst, { once: true });
-    return () => window.removeEventListener("pointerdown", onFirst);
-  }, []);
-
   const [marks, setMarks] = useState<Marks>({});
   useEffect(() => {
     if (meQ.data?.marks) setMarks(meQ.data.marks);
@@ -376,7 +366,12 @@ function PlayerGame({
   const drawnSet = useMemo(() => new Set(stateQ.data?.drawnNumbers ?? []), [stateQ.data?.drawnNumbers]);
   const latest = stateQ.data?.drawnNumbers.length ? stateQ.data.drawnNumbers[stateQ.data.drawnNumbers.length - 1] : null;
   const bingoLines = useMemo(() => (card ? findBingoLines(card, drawnSet) : []), [card, drawnSet]);
+  const reachLines = useMemo(() => (card ? findReachLines(card, drawnSet) : []), [card, drawnSet]);
   const isBingo = bingoLines.length > 0;
+  const [bingoNotice, setBingoNotice] = useState(false);
+  const [reachNotice, setReachNotice] = useState(false);
+  const bingoNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reachNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 新しい抽選の通知
   const prevLatest = useRef<number | null | undefined>(undefined);
@@ -400,10 +395,28 @@ function PlayerGame({
     if (isBingo && !wasBingo.current) {
       fireConfetti();
       vibrate();
-      playSfx("levelup");
+      setBingoNotice(true);
+      if (bingoNoticeTimer.current) clearTimeout(bingoNoticeTimer.current);
+      bingoNoticeTimer.current = setTimeout(() => setBingoNotice(false), 5000);
     }
     wasBingo.current = isBingo;
   }, [isBingo]);
+
+  const wasReach = useRef(false);
+  useEffect(() => {
+    const reached = reachLines.length > 0 && !isBingo;
+    if (reached && !wasReach.current) {
+      setReachNotice(true);
+      if (reachNoticeTimer.current) clearTimeout(reachNoticeTimer.current);
+      reachNoticeTimer.current = setTimeout(() => setReachNotice(false), 5000);
+    }
+    wasReach.current = reached;
+  }, [reachLines.length, isBingo]);
+
+  useEffect(() => () => {
+    if (bingoNoticeTimer.current) clearTimeout(bingoNoticeTimer.current);
+    if (reachNoticeTimer.current) clearTimeout(reachNoticeTimer.current);
+  }, []);
 
   const handleTap = (index: number) => {
     const key = String(index);
@@ -479,14 +492,6 @@ function PlayerGame({
             </div>
           </div>
           <div className="ml-auto font-display text-sm tracking-[0.2em] text-white/60">{gameId}</div>
-          <button
-            type="button"
-            onClick={() => setSoundOn(!soundOn)}
-            aria-label={soundOn ? "効果音をオフにする" : "効果音をオンにする"}
-            className="text-white/60 hover:text-white"
-          >
-            {soundOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-          </button>
         </div>
         {isBingo && (
           <div className="bingo-ribbon">
@@ -496,6 +501,22 @@ function PlayerGame({
           </div>
         )}
       </header>
+
+      {bingoNotice && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-stage/55 px-4 backdrop-blur-sm">
+          <div className="bingo-ribbon rounded-2xl px-7 py-4 text-center font-display text-5xl text-white shadow-2xl sm:text-7xl">
+            BINGO!
+            <div className="font-round mt-1 text-lg font-black">ビンゴになりました！</div>
+          </div>
+        </div>
+      )}
+      {reachNotice && !bingoNotice && (
+        <div className="reach-notice pointer-events-none fixed inset-x-0 top-1/3 z-40 overflow-hidden">
+          <div className="reach-track font-round text-center text-5xl font-black text-amber-300 drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)] sm:text-7xl">
+            リーチ！あと1マス
+          </div>
+        </div>
+      )}
 
       <main className="relative z-10 mx-auto flex max-w-md flex-col gap-4 px-4 pb-28 pt-4">
         {/* いまの番号 */}

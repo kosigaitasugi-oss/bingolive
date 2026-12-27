@@ -5,6 +5,7 @@ import { draws, games, players, type Player } from "../drizzle/schema";
 import {
   MAX_NUMBER,
   findBingoLines,
+  findReachLines,
   generateCard,
   generateGameCode,
   isCardThemeId,
@@ -34,6 +35,7 @@ export type PublicPlayer = {
   name: string;
   theme: string;
   bingoLines: number[][];
+  reachLines: number[][];
   isBingo: boolean;
   bingoOrder: number | null;
   online: boolean;
@@ -232,7 +234,8 @@ function computeState(
   const computed = rows.map(row => {
     const card = (Array.isArray(row.card) ? row.card : []) as CardCells;
     const lines = card.length === 25 ? findBingoLines(card, drawnSet) : [];
-    return { row, lines };
+    const reachLines = card.length === 25 ? findReachLines(card, drawnSet) : [];
+    return { row, lines, reachLines };
   });
 
   // ビンゴ順: ビンゴが成立する最後の抽選番号の順で並べる
@@ -267,6 +270,7 @@ function computeState(
       name: c.row.name,
       theme: c.row.theme,
       bingoLines: c.lines,
+      reachLines: c.reachLines,
       isBingo: c.lines.length > 0,
       bingoOrder: orderById.get(c.row.id) ?? null,
       online: now - new Date(c.row.lastSeenAt).getTime() < ONLINE_WINDOW_MS,

@@ -52,6 +52,7 @@ export default function Host() {
   const [rollDisplay, setRollDisplay] = useState<number>(1);
   const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spinTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const rollSession = useRef(0);
   const rollingRef = useRef(false);
   const committingRef = useRef(false);
 
@@ -66,8 +67,12 @@ export default function Host() {
   const finishRoll = useCallback(async () => {
     if (!rollingRef.current || committingRef.current || !hostToken) return;
     committingRef.current = true;
+    // 停止時点で現在の演出世代を無効化し、キューに残ったtickも無視する。
+    rollSession.current += 1;
     if (rollTimer.current) clearTimeout(rollTimer.current);
     if (spinTimer.current) clearInterval(spinTimer.current);
+    rollTimer.current = null;
+    spinTimer.current = null;
     stopSfx("drumroll");
     setRolling(false);
     setCommitting(true);
@@ -97,10 +102,14 @@ export default function Host() {
       return;
     }
     rollingRef.current = true;
+    const session = ++rollSession.current;
     setRolling(true);
     playSfx("drumroll");
     setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER));
-    spinTimer.current = setInterval(() => setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER)), 70);
+    spinTimer.current = setInterval(() => {
+      if (rollSession.current !== session || !rollingRef.current) return;
+      setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER));
+    }, 70);
     // 最低でも演出時間を確保し、時間経過後に1回だけ確定する。
     rollTimer.current = setTimeout(finishRoll, ROLL_MS);
   }, [hostToken, state, finishRoll]);
@@ -138,6 +147,9 @@ export default function Host() {
   const knownWinners = useRef<Set<string> | null>(null);
   const [celebrate, setCelebrate] = useState<{ name: string; order: number } | null>(null);
   const celebrateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const knownReach = useRef<Set<string>>(new Set());
+  const [reachNotice, setReachNotice] = useState<string | null>(null);
+  const reachTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!state) return;
@@ -154,7 +166,19 @@ export default function Host() {
     fireConfetti();
     playSfx("levelup");
     if (celebrateTimer.current) clearTimeout(celebrateTimer.current);
-    celebrateTimer.current = setTimeout(() => setCelebrate(null), 8000);
+    celebrateTimer.current = setTimeout(() => setCelebrate(null), 5000);
+  }, [state]);
+
+  useEffect(() => {
+    if (!state) return;
+    const fresh = state.players.find(p => p.reachLines?.length && !knownReach.current.has(String(p.id)));
+    state.players.forEach(p => {
+      if (p.reachLines?.length) knownReach.current.add(String(p.id));
+    });
+    if (!fresh || state.bingoWinners.some(w => w.id === fresh.id)) return;
+    setReachNotice(`${fresh.name} さん リーチ！`);
+    if (reachTimer.current) clearTimeout(reachTimer.current);
+    reachTimer.current = setTimeout(() => setReachNotice(null), 5000);
   }, [state]);
 
   const reset = trpc.bingo.reset.useMutation({
@@ -386,6 +410,11 @@ export default function Host() {
           <div className="font-round mt-4 rounded-full bg-white/10 px-4 py-1 text-white/70">
             {celebrate.order} 人目のビンゴ ・ タップで閉じる
           </div>
+        </div>
+      )}
+      {reachNotice && !celebrate && (
+        <div className="reach-notice pointer-events-none fixed inset-x-0 top-1/3 z-40 overflow-hidden">
+          <div className="reach-track font-round text-center text-5xl font-black text-amber-300 drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)] sm:text-7xl">{reachNotice}</div>
         </div>
       )}
     </div>

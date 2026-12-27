@@ -2,6 +2,7 @@
 
 import {
   findBingoLines,
+  findReachLines,
   generateCard,
   generateGameCode,
   isCardThemeId,
@@ -78,7 +79,8 @@ async function state(env: Env, gameId: string, hostToken?: string) {
   const computed = p.results.map((row: Row) => {
     const card = parseJson<CardCells>(row.card, []);
     const lines = card.length === 25 ? findBingoLines(card, drawnSet) : [];
-    return { row, card, lines };
+    const reachLines = card.length === 25 ? findReachLines(card, drawnSet) : [];
+    return { row, card, lines, reachLines };
   });
   const orderKey = (card: CardCells, lines: number[][]) => Math.max(-1, ...lines.flatMap(line => line.map(i => card[i] === null ? -1 : drawn.indexOf(card[i]!))));
   const winners = computed.filter(c => c.lines.length).sort((a, b) => orderKey(a.card, a.lines) - orderKey(b.card, b.lines) || String(a.row.createdAt).localeCompare(String(b.row.createdAt)));
@@ -86,7 +88,7 @@ async function state(env: Env, gameId: string, hostToken?: string) {
   return {
     gameId, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
     remaining: MAX_NUMBER - drawn.length,
-    players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
+    players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, reachLines: c.reachLines, isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
     totalPlayers: p.results.length,
     bingoWinners: winners.map((c, i) => ({ id: c.row.id, name: c.row.name, order: i + 1 })),
   };

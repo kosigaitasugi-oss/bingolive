@@ -192,6 +192,12 @@
     background-size: 300% 100%;
     animation: ribbon 6s linear infinite;
   }
+  .reach-track {
+    width: max-content;
+    min-width: 100%;
+    animation: reach-scroll 11s linear both;
+    white-space: nowrap;
+  }
 
   /**
    * Custom container utility that centers content and adds responsive padding.
@@ -286,12 +292,22 @@
   }
 }
 
+@keyframes reach-scroll {
+  0% {
+    transform: translateX(100vw);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cell-glow,
   .cell-just-hit,
   .pop-in,
   .blink,
-  .bingo-ribbon {
+  .bingo-ribbon,
+  .reach-track {
     animation: none !important;
   }
 }
