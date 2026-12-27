@@ -52,7 +52,8 @@ export default function Host() {
   const [rollDisplay, setRollDisplay] = useState<number>(1);
   const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spinTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const pendingNumber = useRef<number | null>(null);
+  const rollingRef = useRef(false);
+  const committingRef = useRef(false);
 
   // 効果音のオン / オフ（既定はオン）
   const [soundOn, setSoundOn] = useSoundOn();
@@ -62,64 +63,57 @@ export default function Host() {
 
   const draw = trpc.bingo.draw.useMutation();
 
-  const revealPendingNumber = useCallback(() => {
-    const n = pendingNumber.current;
-    if (n === null) return;
+  const finishRoll = useCallback(async () => {
+    if (!rollingRef.current || committingRef.current || !hostToken) return;
+    committingRef.current = true;
     if (rollTimer.current) clearTimeout(rollTimer.current);
     if (spinTimer.current) clearInterval(spinTimer.current);
     stopSfx("drumroll");
-    pendingNumber.current = null;
-    setRolling(false);
-    setRollDisplay(n);
-    playSfx("reveal");
-    stateQ.refetch();
-  }, [stateQ]);
+    try {
+      // 抽選確定の瞬間にだけサーバーへ保存する。演出中は参加者へ配信しない。
+      const n = await draw.mutateAsync({ gameId, hostToken });
+      if (n === null) {
+        toast("すべての番号を抽選しました");
+      } else {
+        setRollDisplay(n);
+        playSfx("reveal");
+        await stateQ.refetch();
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "抽選できませんでした");
+    } finally {
+      committingRef.current = false;
+      rollingRef.current = false;
+      setRolling(false);
+    }
+  }, [draw, gameId, hostToken, stateQ]);
 
   const handleDraw = useCallback(async () => {
-    if (!hostToken || rolling || !state) return;
+    if (!hostToken || rollingRef.current || committingRef.current || !state) return;
     if (state.remaining <= 0) {
       toast("すべての番号を抽選しました");
       return;
     }
+    rollingRef.current = true;
     setRolling(true);
     playSfx("drumroll");
     setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER));
     spinTimer.current = setInterval(() => setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER)), 70);
-
-    try {
-      const n = await draw.mutateAsync({ gameId, hostToken });
-      pendingNumber.current = n;
-      const finish = () => {
-        if (n === null) {
-          stopSfx("drumroll");
-          if (spinTimer.current) clearInterval(spinTimer.current);
-          pendingNumber.current = null;
-          setRolling(false);
-          toast("すべての番号を抽選しました");
-          return;
-        }
-        revealPendingNumber();
-      };
-      // 最低でも演出時間を確保する
-      rollTimer.current = setTimeout(finish, ROLL_MS);
-    } catch (error) {
-      stopSfx("drumroll");
-      if (spinTimer.current) clearInterval(spinTimer.current);
-      setRolling(false);
-      toast.error(error instanceof Error ? error.message : "抽選できませんでした");
-    }
-  }, [hostToken, rolling, state, draw, gameId, revealPendingNumber]);
+    // 最低でも演出時間を確保し、時間経過後に1回だけ確定する。
+    rollTimer.current = setTimeout(finishRoll, ROLL_MS);
+  }, [hostToken, state, finishRoll]);
 
   const handleRollAreaClick = useCallback(() => {
-    if (rolling) revealPendingNumber();
+    if (rollingRef.current) finishRoll();
     else handleDraw();
-  }, [rolling, revealPendingNumber, handleDraw]);
+  }, [finishRoll, handleDraw]);
 
   useEffect(
     () => () => {
       if (rollTimer.current) clearTimeout(rollTimer.current);
       if (spinTimer.current) clearInterval(spinTimer.current);
-      pendingNumber.current = null;
+      rollingRef.current = false;
+      committingRef.current = false;
       stopSfx("drumroll");
     },
     []

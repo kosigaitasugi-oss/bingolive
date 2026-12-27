@@ -16,7 +16,7 @@ import {
   type Marks,
 } from "@shared/bingo";
 import confetti from "canvas-confetti";
-import { Check, Loader2, LogOut, PartyPopper, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { Check, Loader2, PartyPopper, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
@@ -47,10 +47,6 @@ export default function Player() {
         key={playerId}
         gameId={gameId}
         playerId={playerId}
-        onLeave={() => {
-          forgetPlayer(gameId);
-          setPlayerId(null);
-        }}
         onInvalid={() => {
           forgetPlayer(gameId);
           setPlayerId(null);
@@ -317,13 +313,11 @@ function ThemePreview({ theme }: { theme: CardTheme }) {
 function PlayerGame({
   gameId,
   playerId,
-  onLeave,
   onInvalid,
   onUnavailable,
 }: {
   gameId: string;
   playerId: string;
-  onLeave: () => void;
   onInvalid: () => void;
   onUnavailable: () => void;
 }) {
@@ -337,7 +331,6 @@ function PlayerGame({
   );
   const touch = trpc.bingo.touch.useMutation();
   const setMark = trpc.bingo.setMark.useMutation();
-  const leave = trpc.bingo.leave.useMutation();
 
   // ビンゴの効果音（参加者側は levelup のみ）
   const [soundOn, setSoundOn] = useSoundOn();
@@ -436,11 +429,6 @@ function PlayerGame({
   if (invalid || gameGone) {
     return <Shell><Loader2 className="h-8 w-8 animate-spin text-magenta" /></Shell>;
   }
-
-  const handleLeave = () => {
-    leave.mutate({ gameId, playerId });
-    onLeave();
-  };
 
   if (meQ.isLoading || stateQ.isLoading) {
     return (
@@ -553,16 +541,6 @@ function PlayerGame({
         />
       </main>
 
-      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-white/5 bg-stage/90 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
-          <Link href="/" className="text-sm text-white/50 hover:text-white">
-            ホーム
-          </Link>
-          <button type="button" onClick={handleLeave} className="flex items-center gap-1 text-sm text-white/50 hover:text-white">
-            <LogOut className="h-4 w-4" /> 別のカードで参加しなおす
-          </button>
-        </div>
-      </footer>
     </div>
   );
 }
