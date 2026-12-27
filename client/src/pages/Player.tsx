@@ -114,6 +114,7 @@ function JoinForm({
   const [name, setName] = useState("");
   const [themeId, setThemeId] = useState<string>(CARD_THEMES[0].id);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const [joining, setJoining] = useState(false);
 
   const stateQ = trpc.bingo.state.useQuery(
     { gameId },
@@ -151,9 +152,9 @@ function JoinForm({
   }
 
   const state = stateQ.data!;
-  const submitted = join.isPending;
+  const submitted = joining || join.isPending;
 
-  const submitJoin = () => {
+  const submitJoin = async () => {
     // WebViewや自動入力ではReactのonChangeが発火せず、stateだけが空のまま
     // になることがあるため、送信時は実際のinput要素の値を最優先する。
     const inputValue = document.getElementById("name") as HTMLInputElement | null;
@@ -162,7 +163,26 @@ function JoinForm({
       toast.error("名前を入力してください");
       return;
     }
-    join.mutate({ gameId, name: trimmed, theme: themeId });
+    setJoining(true);
+    try {
+      const response = await fetch("/api/trpc/bingo.join?batch=1", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify([{ json: { gameId, name: trimmed, theme: themeId } }]),
+      });
+      const payload = (await response.json()) as Array<{ result?: { data?: { json?: { playerId?: string } } }; error?: { json?: { message?: string } } }>;
+      const playerId = payload[0]?.result?.data?.json?.playerId;
+      if (!response.ok || !playerId) {
+        throw new Error(payload[0]?.error?.json?.message || "参加できませんでした");
+      }
+      toast.success("参加しました！抽選が始まるまで待ってね");
+      onJoined(playerId);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "参加できませんでした");
+    } finally {
+      setJoining(false);
+    }
   };
 
   return (
