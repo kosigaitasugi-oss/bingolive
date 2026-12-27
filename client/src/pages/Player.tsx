@@ -153,8 +153,7 @@ function JoinForm({
   const state = stateQ.data!;
   const submitted = join.isPending;
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitJoin = () => {
     // WebViewや自動入力ではReactのonChangeが発火せず、stateだけが空のまま
     // になることがあるため、送信時は実際のinput要素の値を最優先する。
     const inputValue = document.getElementById("name") as HTMLInputElement | null;
@@ -168,7 +167,7 @@ function JoinForm({
 
   return (
     <Shell>
-      <form onSubmit={submit} className="w-full max-w-md">
+      <form onSubmit={e => { e.preventDefault(); submitJoin(); }} className="w-full max-w-md">
         <div className="text-center">
           <Brand size="md" className="justify-center" />
           <p className="font-round mt-4 text-white/60">
@@ -204,8 +203,9 @@ function JoinForm({
         </div>
 
         <Button
-          type="submit"
+          type="button"
           disabled={submitted}
+          onClick={submitJoin}
           className="font-round mt-6 h-16 w-full rounded-2xl bg-magenta text-xl font-black text-white shadow-[0_12px_40px_-8px_rgba(255,46,147,0.8)] hover:bg-magenta/90"
         >
           {submitted ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Sparkles className="mr-2 h-5 w-5" />}
