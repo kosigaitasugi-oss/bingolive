@@ -154,7 +154,8 @@ function JoinForm({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = name.trim();
+    const form = new FormData(e.currentTarget as HTMLFormElement);
+    const trimmed = String(form.get("name") ?? name).trim();
     if (!trimmed) {
       toast.error("名前を入力してください");
       return;
@@ -177,6 +178,7 @@ function JoinForm({
         </label>
         <Input
           id="name"
+          name="name"
           value={name}
           onChange={e => setName(e.target.value)}
           placeholder="例）ゆうき"
