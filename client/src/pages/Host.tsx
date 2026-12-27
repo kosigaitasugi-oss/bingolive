@@ -50,6 +50,7 @@ export default function Host() {
   const [rolling, setRolling] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [rollDisplay, setRollDisplay] = useState<number>(1);
+  const [confirmedRoll, setConfirmedRoll] = useState<number | null>(null);
   const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spinTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const rollSession = useRef(0);
@@ -76,12 +77,15 @@ export default function Host() {
     stopSfx("drumroll");
     setRolling(false);
     setCommitting(true);
+    // 停止直前の演出番号を確定表示しない。確定番号が返るまで「?」にする。
+    setConfirmedRoll(null);
     try {
       // 抽選確定の瞬間にだけサーバーへ保存する。演出中は参加者へ配信しない。
       const n = await draw.mutateAsync({ gameId, hostToken });
       if (n === null) {
         toast("すべての番号を抽選しました");
       } else {
+        setConfirmedRoll(n);
         setRollDisplay(n);
         playSfx("reveal");
         await stateQ.refetch();
@@ -104,6 +108,7 @@ export default function Host() {
     rollingRef.current = true;
     const session = ++rollSession.current;
     setRolling(true);
+    setConfirmedRoll(null);
     playSfx("drumroll");
     setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER));
     spinTimer.current = setInterval(() => {
@@ -233,7 +238,7 @@ export default function Host() {
     );
   }
 
-  const displayNumber = rolling || committing ? rollDisplay : latest;
+  const displayNumber = rolling ? rollDisplay : committing ? confirmedRoll : latest;
   const ballColor = displayNumber ? COLUMN_COLORS[columnOf(displayNumber)] : "#ff2e93";
   const onlineCount = state.players.filter(p => p.online).length;
 
@@ -349,8 +354,8 @@ export default function Host() {
               {latest === null ? "まだ抽選していません" : "でた番号"}
             </p>
             <div
-              key={rolling ? "rolling" : (latest ?? "none")}
-              className={cn("mt-3 flex items-baseline gap-3 transition-transform sm:gap-5", !rolling && displayNumber && "pop-in")}
+              key={rolling ? "rolling" : committing ? "committing" : (latest ?? "none")}
+              className={cn("mt-3 flex items-baseline gap-3 transition-transform sm:gap-5", !rolling && !committing && displayNumber && "pop-in")}
               aria-live="polite"
             >
               {displayNumber ? (
