@@ -6,5 +6,5 @@ pages_build_output_dir = "dist/public"
 [[d1_databases]]
 binding = "DB"
 database_name = "bingolive-db"
-# Cloudflare Dashboardで作成したD1のdatabase_idに置き換えてください。
-database_id = "PLACEHOLDER_D1_DATABASE_ID"
+# Cloudflareアカウントで作成した本番D1データベース。
+database_id = "a52eb2bc-1531-4893-9d87-3f4ce5742595"
