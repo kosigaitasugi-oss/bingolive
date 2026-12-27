@@ -18,7 +18,10 @@ type Ctx = { request: Request; env: Env };
 type Row = Record<string, unknown>;
 
 const ONLINE_WINDOW_MS = 30_000;
-const json = (value: unknown, status = 200) => Response.json({ result: { data: { json: value } } }, { status });
+const json = (value: unknown, status = 200, batch = false) => {
+  const payload = { result: { data: { json: value } } };
+  return Response.json(batch ? [payload] : payload, { status });
+};
 const fail = (message: string, code = "BAD_REQUEST", httpStatus = 400) =>
   Response.json({ error: { json: { message, code, data: { code, httpStatus } } } }, { status: httpStatus });
 const now = () => new Date().toISOString();
@@ -133,6 +136,6 @@ export const onRequest = async ({ request, env }: Ctx) => {
   const proc = route.startsWith("bingo.") ? route.slice("bingo.".length) : route;
   let body: unknown;
   try { if (request.method === "POST") body = await request.json(); } catch { return fail("リクエストJSONを解析できません。POST body は {json: {...}} 形式で送信してください", "BAD_REQUEST", 400); }
-  try { return json(await dispatch(proc, inputOf(request, body), env)); }
+  try { return json(await dispatch(proc, inputOf(request, body), env), 200, Array.isArray(body)); }
   catch (e) { if (e instanceof SyntaxError) return fail("input JSONを解析できません", "BAD_REQUEST", 400); if (e instanceof ApiError) return fail(e.message, e.code, e.status); console.error(e); return fail("サーバー内部エラー", "INTERNAL_SERVER_ERROR", 500); }
 };
