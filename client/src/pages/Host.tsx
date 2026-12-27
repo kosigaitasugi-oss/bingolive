@@ -49,6 +49,7 @@ export default function Host() {
 
   // 抽選演出
   const [rolling, setRolling] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const [rollDisplay, setRollDisplay] = useState<number>(1);
   const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spinTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -69,6 +70,8 @@ export default function Host() {
     if (rollTimer.current) clearTimeout(rollTimer.current);
     if (spinTimer.current) clearInterval(spinTimer.current);
     stopSfx("drumroll");
+    setRolling(false);
+    setCommitting(true);
     try {
       // 抽選確定の瞬間にだけサーバーへ保存する。演出中は参加者へ配信しない。
       const n = await draw.mutateAsync({ gameId, hostToken });
@@ -84,7 +87,7 @@ export default function Host() {
     } finally {
       committingRef.current = false;
       rollingRef.current = false;
-      setRolling(false);
+      setCommitting(false);
     }
   }, [draw, gameId, hostToken, stateQ]);
 
@@ -206,7 +209,7 @@ export default function Host() {
     );
   }
 
-  const displayNumber = rolling ? rollDisplay : latest;
+  const displayNumber = rolling || committing ? rollDisplay : latest;
   const ballColor = displayNumber ? COLUMN_COLORS[columnOf(displayNumber)] : "#ff2e93";
   const onlineCount = state.players.filter(p => p.online).length;
 
@@ -341,17 +344,18 @@ export default function Host() {
               <button
                 type="button"
                 onClick={handleRollAreaClick}
-                disabled={state.remaining <= 0 && !rolling}
-                aria-label={rolling ? "抽選を止める" : "抽選する"}
+                disabled={committing || (state.remaining <= 0 && !rolling)}
+                aria-label={rolling ? "抽選を止める" : committing ? "番号を確定中" : "抽選する"}
                 className={cn(
                   "font-round group mt-6 flex h-24 w-full max-w-xl items-center justify-center gap-3 rounded-3xl text-3xl font-black text-white transition-all",
                   "bg-magenta shadow-[0_16px_50px_-10px_rgba(255,46,147,0.9)] hover:brightness-110",
                   "disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none",
-                  rolling && "scale-95 cursor-pointer"
+                  rolling && "scale-95 cursor-pointer",
+                  committing && "cursor-wait opacity-80"
                 )}
               >
                 <Dices className={cn("h-9 w-9", rolling && "animate-spin")} />
-                {state.remaining <= 0 && !rolling ? "全番号 抽選済み" : rolling ? "抽選中…（タップで確定）" : "抽選する"}
+                {state.remaining <= 0 && !rolling && !committing ? "全番号 抽選済み" : rolling ? "抽選中…（タップで確定）" : committing ? "確定中…" : "抽選する"}
               </button>
             ) : (
               <p className="font-round mt-6 text-white/50">ホストの抽選を待っています</p>
