@@ -22,7 +22,7 @@ import confetti from "canvas-confetti";
 import { Copy, Dices, Home as HomeIcon, RotateCcw, Trophy, Users, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Link, useLocation, useParams } from "wouter";
+import { Link, useParams } from "wouter";
 
 const POLL_MS = 1500;
 /** ドラムロール (drumroll.mp3) の長さに合わせた抽選演出時間 */
@@ -31,7 +31,6 @@ const ROLL_MS = 4500;
 export default function Host() {
   const params = useParams<{ gameId: string }>();
   const gameId = normalizeGameCode(params.gameId ?? "");
-  const [, navigate] = useLocation();
   const [hostToken] = useState(() => getHostToken(gameId));
 
   const stateQ = trpc.bingo.state.useQuery(
@@ -159,10 +158,11 @@ export default function Host() {
   }, [state]);
 
   const reset = trpc.bingo.reset.useMutation({
-    onSuccess: ({ gameId: newId, hostToken: newToken }) => {
-      saveHostToken(newId, newToken);
+    onSuccess: ({ gameId: resetId, hostToken: resetToken }) => {
+      saveHostToken(resetId, resetToken);
       toast.success("新しいゲームを開始しました");
-      navigate(`/host/${newId}`, { replace: true });
+      // コードは変わらないため、URL遷移ではなく最新状態を再取得する。
+      stateQ.refetch();
     },
     onError: error => toast.error(error.message || "リセットできませんでした"),
   });

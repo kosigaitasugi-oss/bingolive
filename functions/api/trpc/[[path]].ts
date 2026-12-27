@@ -114,7 +114,15 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
       return picked;
     }
     case "reset": {
-      const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h); await env.DB.prepare("UPDATE games SET endedAt = ?1, updatedAt = ?1 WHERE id = ?2").bind(now(), gameId).run(); return dispatch("create", {}, env).then((v: any) => ({ ...v, previousId: gameId }));
+      const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h);
+      const timestamp = now();
+      // コードは維持したまま、抽選履歴・参加者・各カードを全削除して再開する。
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM draws WHERE gameId = ?1").bind(gameId),
+        env.DB.prepare("DELETE FROM players WHERE gameId = ?1").bind(gameId),
+        env.DB.prepare("UPDATE games SET endedAt = NULL, updatedAt = ?1 WHERE id = ?2").bind(timestamp, gameId),
+      ]);
+      return { gameId, hostToken: h };
     }
     case "join": {
       const name = requiredString(input?.name, "名前を入力してください"); const theme = requiredString(input?.theme, "カードデザインが不正です");
