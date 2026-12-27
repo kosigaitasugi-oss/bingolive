@@ -58,7 +58,6 @@ export default function Host() {
   const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spinTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const rollSession = useRef(0);
-  const rollTarget = useRef<number | null>(null);
   const rollingRef = useRef(false);
   const committingRef = useRef(false);
 
@@ -71,28 +70,36 @@ export default function Host() {
   const draw = trpc.bingo.draw.useMutation();
 
   const finishRoll = useCallback(async () => {
-    if (!rollingRef.current || committingRef.current) return;
+    if (!rollingRef.current || committingRef.current || !hostToken) return;
     committingRef.current = true;
-    // 抽選番号はすでにクリック時に確定済み。ここでは演出だけを終了する。
+    // 停止した瞬間にだけサーバーで番号を確定する。
     rollSession.current += 1;
     if (rollTimer.current) clearTimeout(rollTimer.current);
     if (spinTimer.current) clearInterval(spinTimer.current);
     rollTimer.current = null;
     spinTimer.current = null;
     stopSfx("drumroll");
-    const target = rollTarget.current;
-    if (target === null) return;
-    setRollDisplay(target);
-    setConfirmedRoll(target);
     setRolling(false);
     setCommitting(true);
-    playSfx("reveal");
-    await stateQ.refetch();
-    rollTarget.current = null;
-    committingRef.current = false;
-    rollingRef.current = false;
-    setCommitting(false);
-  }, [stateQ]);
+    try {
+      const n = await draw.mutateAsync({ gameId, hostToken });
+      if (n === null) {
+        toast("すべての番号を抽選しました");
+      } else {
+        setConfirmedRoll(n);
+        setRollDisplay(n);
+        playSfx("reveal");
+        // 確定保存後に再取得するため、ここで初めて参加者カードへ反映される。
+        await stateQ.refetch();
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "抽選できませんでした");
+    } finally {
+      committingRef.current = false;
+      rollingRef.current = false;
+      setCommitting(false);
+    }
+  }, [draw, gameId, hostToken, stateQ]);
 
   const handleDraw = useCallback(async () => {
     if (!hostToken || rollingRef.current || committingRef.current || !state) return;
@@ -100,42 +107,25 @@ export default function Host() {
       toast("すべての番号を抽選しました");
       return;
     }
-    committingRef.current = true;
-    setCommitting(true);
-    try {
-      // クリックした瞬間に一度だけサーバーで番号を確定する。
-      const n = await draw.mutateAsync({ gameId, hostToken });
-      if (n === null) {
-        toast("すべての番号を抽選しました");
-        return;
-      }
-      rollTarget.current = n;
-      rollingRef.current = true;
-      const session = ++rollSession.current;
-      const candidates = rollCandidates.filter(number => number !== n);
-      const pickCandidate = () => candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : n;
-      setConfirmedRoll(null);
-      setRolling(true);
-      setCommitting(false);
-      committingRef.current = false;
-      playSfx("drumroll");
+    rollingRef.current = true;
+    const session = ++rollSession.current;
+    setConfirmedRoll(null);
+    setRolling(true);
+    playSfx("drumroll");
+    const pickCandidate = () => rollCandidates[Math.floor(Math.random() * rollCandidates.length)];
+    setRollDisplay(pickCandidate());
+    spinTimer.current = setInterval(() => {
+      if (rollSession.current !== session || !rollingRef.current) return;
       setRollDisplay(pickCandidate());
-      spinTimer.current = setInterval(() => {
-        if (rollSession.current !== session || !rollingRef.current) return;
-        setRollDisplay(pickCandidate());
-      }, 70);
-      rollTimer.current = setTimeout(finishRoll, ROLL_MS);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "抽選できませんでした");
-      committingRef.current = false;
-      setCommitting(false);
-    }
-  }, [draw, finishRoll, gameId, hostToken, rollCandidates, state]);
+    }, 70);
+    // 時間経過でも自動確定。途中で押せばその時点で確定する。
+    rollTimer.current = setTimeout(finishRoll, ROLL_MS);
+  }, [finishRoll, hostToken, rollCandidates, state]);
 
   const handleRollAreaClick = useCallback(() => {
-    if (rollingRef.current || committingRef.current) return;
-    handleDraw();
-  }, [handleDraw]);
+    if (rollingRef.current) finishRoll();
+    else if (!committingRef.current) handleDraw();
+  }, [finishRoll, handleDraw]);
 
   useEffect(
     () => () => {
@@ -386,18 +376,18 @@ export default function Host() {
               <button
                 type="button"
                 onClick={handleRollAreaClick}
-                disabled={rolling || committing || state.remaining <= 0}
-                aria-label={rolling ? "抽選中" : committing ? "番号を確定中" : "抽選する"}
+                disabled={committing || (state.remaining <= 0 && !rolling)}
+                aria-label={rolling ? "抽選を止めて確定" : committing ? "番号を確定中" : "抽選する"}
                 className={cn(
                   "font-round group mt-6 flex h-24 w-full max-w-xl items-center justify-center gap-3 rounded-3xl text-3xl font-black text-white transition-all",
                   "bg-magenta shadow-[0_16px_50px_-10px_rgba(255,46,147,0.9)] hover:brightness-110",
                   "disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none",
-                  rolling && "scale-95",
+                  rolling && "scale-95 cursor-pointer",
                   committing && "cursor-wait opacity-80"
                 )}
               >
                 <Dices className={cn("h-9 w-9", rolling && "animate-spin")} />
-                {state.remaining <= 0 ? "全番号 抽選済み" : rolling ? "抽選中…" : committing ? "番号を確定中…" : "抽選する"}
+                {state.remaining <= 0 && !rolling && !committing ? "全番号 抽選済み" : rolling ? "抽選中…（タップで確定）" : committing ? "番号を確定中…" : "抽選する"}
               </button>
             ) : (
               <p className="font-round mt-6 text-white/50">ホストの抽選を待っています</p>
