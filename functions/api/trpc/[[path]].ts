@@ -129,7 +129,8 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
 
 export const onRequest = async ({ request, env }: Ctx) => {
   if (request.method !== "GET" && request.method !== "POST") return fail("GET または POST のみ対応しています", "METHOD_NOT_SUPPORTED", 405);
-  const proc = new URL(request.url).pathname.split("/api/trpc/")[1]?.replace(/\/$/, "") ?? "";
+  const route = new URL(request.url).pathname.split("/api/trpc/")[1]?.replace(/\/$/, "") ?? "";
+  const proc = route.startsWith("bingo.") ? route.slice("bingo.".length) : route;
   let body: unknown;
   try { if (request.method === "POST") body = await request.json(); } catch { return fail("リクエストJSONを解析できません。POST body は {json: {...}} 形式で送信してください", "BAD_REQUEST", 400); }
   try { return json(await dispatch(proc, inputOf(request, body), env)); }
