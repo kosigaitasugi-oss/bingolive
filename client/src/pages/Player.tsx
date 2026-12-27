@@ -113,6 +113,7 @@ function JoinForm({
 }) {
   const [name, setName] = useState("");
   const [themeId, setThemeId] = useState<string>(CARD_THEMES[0].id);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   const stateQ = trpc.bingo.state.useQuery(
     { gameId },
@@ -154,8 +155,9 @@ function JoinForm({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const form = new FormData(e.currentTarget as HTMLFormElement);
-    const trimmed = String(form.get("name") ?? name).trim();
+    // WebViewや自動入力ではReactのonChangeが発火せず、stateだけが空のまま
+    // になることがあるため、送信時は実際のinput要素の値を最優先する。
+    const trimmed = (nameInputRef.current?.value ?? name).trim();
     if (!trimmed) {
       toast.error("名前を入力してください");
       return;
@@ -179,6 +181,7 @@ function JoinForm({
         <Input
           id="name"
           name="name"
+          ref={nameInputRef}
           value={name}
           onChange={e => setName(e.target.value)}
           placeholder="例）ゆうき"
