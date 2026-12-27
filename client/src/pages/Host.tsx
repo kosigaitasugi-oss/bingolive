@@ -41,7 +41,9 @@ export default function Host() {
     }
   );
 
-  const state = stateQ.data;
+  // 確定処理中は画面の状態を固定して、結果が先に盤面へ出ないようにする
+  const [held, setHeld] = useState<typeof stateQ.data>(undefined);
+  const state = held ?? stateQ.data;
   const drawnSet = useMemo(() => new Set(state?.drawnNumbers ?? []), [state?.drawnNumbers]);
   const rollCandidates = useMemo(
     () => Array.from({ length: MAX_NUMBER }, (_, index) => index + 1).filter(number => !drawnSet.has(number)),
@@ -72,32 +74,41 @@ export default function Host() {
   const finishRoll = useCallback(async () => {
     if (!rollingRef.current || committingRef.current || !hostToken) return;
     committingRef.current = true;
-    // 停止した瞬間にだけサーバーで番号を確定する。
-    rollSession.current += 1;
     if (rollTimer.current) clearTimeout(rollTimer.current);
-    if (spinTimer.current) clearInterval(spinTimer.current);
     rollTimer.current = null;
-    spinTimer.current = null;
-    stopSfx("drumroll");
+    setHeld(stateQ.data);
     setRolling(false);
     setCommitting(true);
+
+    const stopSpin = () => {
+      if (spinTimer.current) clearInterval(spinTimer.current);
+      spinTimer.current = null;
+      stopSfx("drumroll");
+    };
+
     try {
+      // サーバーの返事が来るまでは回し続ける。
       const n = await draw.mutateAsync({ gameId, hostToken });
+      stopSpin();
+      if (!committingRef.current) return; // 画面を離れた場合
       if (n === null) {
         toast("すべての番号を抽選しました");
-      } else {
-        setConfirmedRoll(n);
-        setRollDisplay(n);
-        playSfx("reveal");
-        // 確定保存後に再取得するため、ここで初めて参加者カードへ反映される。
-        await stateQ.refetch();
+        return;
       }
+      // 番号・効果音・アニメーションを同時に出す。
+      setRollDisplay(n);
+      setConfirmedRoll(n);
+      playSfx("reveal");
+      // 確定保存後に再取得するため、ここで初めて参加者カードへ反映される。
+      await stateQ.refetch();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "抽選できませんでした");
     } finally {
+      stopSpin();
       committingRef.current = false;
       rollingRef.current = false;
       setCommitting(false);
+      setHeld(undefined);
     }
   }, [draw, gameId, hostToken, stateQ]);
 
@@ -241,7 +252,8 @@ export default function Host() {
     );
   }
 
-  const displayNumber = rolling ? rollDisplay : committing ? (confirmedRoll ?? latest) : latest;
+  const spinning = rolling || (committing && confirmedRoll === null);
+  const displayNumber = rolling || committing ? rollDisplay : latest;
   const ballColor = displayNumber ? COLUMN_COLORS[columnOf(displayNumber)] : "#ff2e93";
   const onlineCount = state.players.filter(p => p.online).length;
 
@@ -357,14 +369,14 @@ export default function Host() {
               {latest === null ? "まだ抽選していません" : "でた番号"}
             </p>
             <div
-              key={rolling ? "rolling" : (latest ?? "none")}
-              className={cn("mt-3 flex items-baseline gap-3 transition-transform sm:gap-5", !rolling && !committing && displayNumber && "pop-in")}
+              key={spinning ? "spinning" : (displayNumber ?? "none")}
+              className={cn("mt-3 flex items-baseline gap-3 transition-transform sm:gap-5", !spinning && displayNumber && "pop-in")}
               aria-live="polite"
             >
               {displayNumber ? (
                 <span
-                  className={cn("font-display tabular-nums text-[30vw] leading-none sm:text-[20vw] lg:text-[17vw]", rolling && "blink")}
-                  style={{ color: rolling ? "#ffffff" : ballColor, textShadow: rolling ? undefined : `0 0 60px ${ballColor}55` }}
+                  className="font-display tabular-nums text-[30vw] leading-none sm:text-[20vw] lg:text-[17vw]"
+                  style={{ color: spinning ? "#ffffff" : ballColor, textShadow: spinning ? undefined : `0 0 60px ${ballColor}55` }}
                 >
                   {displayNumber}
                 </span>
