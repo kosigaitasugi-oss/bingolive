@@ -39,7 +39,7 @@ export function Brand({ className, size = "md" }: { className?: string; size?: "
       <div className="leading-none">
         <div className={cn("font-display tracking-tight text-white", textSize)}>
           BINGO<span className="text-magenta">LIVE</span>
-          <span className="ml-2 align-middle font-round text-[10px] font-bold tracking-normal text-white/45">v1.0.2</span>
+          <span className="ml-2 align-middle font-round text-[10px] font-bold tracking-normal text-white/45">v1.0.3</span>
         </div>
         {size === "lg" && <div className="mt-2 text-sm text-white/60">みんなで回す、リアルタイムビンゴ</div>}
       </div>

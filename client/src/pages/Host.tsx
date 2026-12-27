@@ -43,6 +43,10 @@ export default function Host() {
 
   const state = stateQ.data;
   const drawnSet = useMemo(() => new Set(state?.drawnNumbers ?? []), [state?.drawnNumbers]);
+  const rollCandidates = useMemo(
+    () => Array.from({ length: MAX_NUMBER }, (_, index) => index + 1).filter(number => !drawnSet.has(number)),
+    [drawnSet]
+  );
   const latest = state?.drawnNumbers.length ? state.drawnNumbers[state.drawnNumbers.length - 1] : null;
   const isHost = !!state?.isHost;
 
@@ -111,14 +115,15 @@ export default function Host() {
     setRolling(true);
     setConfirmedRoll(null);
     playSfx("drumroll");
-    setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER));
+    const pickCandidate = () => rollCandidates[Math.floor(Math.random() * rollCandidates.length)];
+    setRollDisplay(pickCandidate());
     spinTimer.current = setInterval(() => {
       if (rollSession.current !== session || !rollingRef.current) return;
-      setRollDisplay(1 + Math.floor(Math.random() * MAX_NUMBER));
+      setRollDisplay(pickCandidate());
     }, 70);
     // 最低でも演出時間を確保し、時間経過後に1回だけ確定する。
     rollTimer.current = setTimeout(finishRoll, ROLL_MS);
-  }, [hostToken, state, finishRoll]);
+  }, [hostToken, state, finishRoll, rollCandidates]);
 
   const handleRollAreaClick = useCallback(() => {
     if (rollingRef.current) finishRoll();
