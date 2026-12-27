@@ -77,8 +77,9 @@ export default function Host() {
     stopSfx("drumroll");
     setRolling(false);
     setCommitting(true);
-    // 停止直前の演出番号を確定表示しない。確定番号が返るまで「?」にする。
-    setConfirmedRoll(null);
+    // 確定待ち中も疑問符にはせず、停止した演出番号を一時表示する。
+    // 確定番号が返ったら、直ちに確定番号へ置き換える。
+    setConfirmedRoll(rollDisplay);
     try {
       // 抽選確定の瞬間にだけサーバーへ保存する。演出中は参加者へ配信しない。
       const n = await draw.mutateAsync({ gameId, hostToken });
