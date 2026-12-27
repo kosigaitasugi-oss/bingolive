@@ -39,7 +39,7 @@ const inputOf = (request: Request, body: unknown): unknown => {
     const raw = new URL(request.url).searchParams.get("input");
     if (!raw) return undefined;
     const parsed = JSON.parse(raw);
-    return parsed?.json ?? parsed;
+    return parsed?.json ?? parsed?.["0"]?.json ?? parsed?.["0"] ?? parsed;
   }
   if (Array.isArray(body)) return body[0]?.json ?? body[0];
   return (body as { json?: unknown } | null)?.json ?? body;
@@ -136,6 +136,7 @@ export const onRequest = async ({ request, env }: Ctx) => {
   const proc = route.startsWith("bingo.") ? route.slice("bingo.".length) : route;
   let body: unknown;
   try { if (request.method === "POST") body = await request.json(); } catch { return fail("リクエストJSONを解析できません。POST body は {json: {...}} 形式で送信してください", "BAD_REQUEST", 400); }
-  try { return json(await dispatch(proc, inputOf(request, body), env), 200, Array.isArray(body)); }
+  const batch = Array.isArray(body) || new URL(request.url).searchParams.get("batch") === "1";
+  try { return json(await dispatch(proc, inputOf(request, body), env), 200, batch); }
   catch (e) { if (e instanceof SyntaxError) return fail("input JSONを解析できません", "BAD_REQUEST", 400); if (e instanceof ApiError) return fail(e.message, e.code, e.status); console.error(e); return fail("サーバー内部エラー", "INTERNAL_SERVER_ERROR", 500); }
 };
