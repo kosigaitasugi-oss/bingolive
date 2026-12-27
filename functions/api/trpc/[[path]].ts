@@ -22,8 +22,10 @@ const json = (value: unknown, status = 200, batch = false) => {
   const payload = { result: { data: { json: value } } };
   return Response.json(batch ? [payload] : payload, { status });
 };
-const fail = (message: string, code = "BAD_REQUEST", httpStatus = 400) =>
-  Response.json({ error: { json: { message, code, data: { code, httpStatus } } } }, { status: httpStatus });
+const fail = (message: string, code = "BAD_REQUEST", httpStatus = 400, batch = false) => {
+  const payload = { error: { json: { message, code: -32000, data: { code, httpStatus } } } };
+  return Response.json(batch ? [payload] : payload, { status: httpStatus });
+};
 const now = () => new Date().toISOString();
 const randomId = (length: number) => {
   const bytes = new Uint8Array(length);
@@ -131,12 +133,13 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
 }
 
 export const onRequest = async ({ request, env }: Ctx) => {
-  if (request.method !== "GET" && request.method !== "POST") return fail("GET または POST のみ対応しています", "METHOD_NOT_SUPPORTED", 405);
+  const batch = new URL(request.url).searchParams.get("batch") === "1";
+  if (request.method !== "GET" && request.method !== "POST") return fail("GET または POST のみ対応しています", "METHOD_NOT_SUPPORTED", 405, batch);
   const route = new URL(request.url).pathname.split("/api/trpc/")[1]?.replace(/\/$/, "") ?? "";
   const proc = route.startsWith("bingo.") ? route.slice("bingo.".length) : route;
   let body: unknown;
-  try { if (request.method === "POST") body = await request.json(); } catch { return fail("リクエストJSONを解析できません。POST body は {json: {...}} 形式で送信してください", "BAD_REQUEST", 400); }
-  const batch = Array.isArray(body) || new URL(request.url).searchParams.get("batch") === "1";
-  try { return json(await dispatch(proc, inputOf(request, body), env), 200, batch); }
-  catch (e) { if (e instanceof SyntaxError) return fail("input JSONを解析できません", "BAD_REQUEST", 400); if (e instanceof ApiError) return fail(e.message, e.code, e.status); console.error(e); return fail("サーバー内部エラー", "INTERNAL_SERVER_ERROR", 500); }
+  try { if (request.method === "POST") body = await request.json(); } catch { return fail("リクエストJSONを解析できません。POST body は {json: {...}} 形式で送信してください", "BAD_REQUEST", 400, batch); }
+  const isBatch = Array.isArray(body) || batch;
+  try { return json(await dispatch(proc, inputOf(request, body), env), 200, isBatch); }
+  catch (e) { if (e instanceof SyntaxError) return fail("input JSONを解析できません", "BAD_REQUEST", 400, isBatch); if (e instanceof ApiError) return fail(e.message, e.code, e.status, isBatch); console.error(e); return fail("サーバー内部エラー", "INTERNAL_SERVER_ERROR", 500, isBatch); }
 };
