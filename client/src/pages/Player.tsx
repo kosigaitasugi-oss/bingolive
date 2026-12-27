@@ -157,7 +157,8 @@ function JoinForm({
     e.preventDefault();
     // WebViewや自動入力ではReactのonChangeが発火せず、stateだけが空のまま
     // になることがあるため、送信時は実際のinput要素の値を最優先する。
-    const trimmed = (nameInputRef.current?.value ?? name).trim();
+    const inputValue = document.getElementById("name");
+    const trimmed = ((inputValue instanceof HTMLInputElement ? inputValue.value : name) ?? "").trim();
     if (!trimmed) {
       toast.error("名前を入力してください");
       return;
