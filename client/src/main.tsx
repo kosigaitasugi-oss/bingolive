@@ -63,11 +63,33 @@ const trpcClient = trpc.createClient({
         }
         return {};
       },
-      fetch(input, init) {
-        return globalThis.fetch(input, {
+      async fetch(input, init) {
+        const response = await globalThis.fetch(input, {
           ...(init ?? {}),
           credentials: "include",
         });
+        // Pagesのルーティング/Functions未設定時はHTMLが返ることがあるため、
+        // tRPCのJSONエラー形式に補正して画面上で原因を表示できるようにする。
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!contentType.includes("application/json")) {
+          const text = await response.text();
+          if (/^\s*</.test(text) || text.length === 0) {
+            return new Response(
+              JSON.stringify({
+                error: {
+                  json: {
+                    message: `APIがJSONを返しませんでした（HTTP ${response.status}）。Pages FunctionsとD1 bindingの設定を確認してください。`,
+                    code: "INTERNAL_SERVER_ERROR",
+                    data: { code: "INTERNAL_SERVER_ERROR", httpStatus: response.status || 500 },
+                  },
+                },
+              }),
+              { status: response.status || 500, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(text, { status: response.status, headers: response.headers });
+        }
+        return response;
       },
     }),
   ],

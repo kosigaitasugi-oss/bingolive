@@ -1,0 +1,10 @@
+name = "bingolive"
+compatibility_date = "2026-12-27"
+pages_build_output_dir = "dist/public"
+
+# Pages Functionsから env.DB として参照されるD1 binding。
+[[d1_databases]]
+binding = "DB"
+database_name = "bingolive-db"
+# Cloudflare Dashboardで作成したD1のdatabase_idに置き換えてください。
+database_id = "PLACEHOLDER_D1_DATABASE_ID"

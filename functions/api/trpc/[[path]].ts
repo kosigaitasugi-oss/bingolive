@@ -1,0 +1,137 @@
+/// <reference types="@cloudflare/workers-types" />
+
+import {
+  findBingoLines,
+  generateCard,
+  generateGameCode,
+  isCardThemeId,
+  isMarkColor,
+  MAX_NUMBER,
+  sanitizeMarks,
+  shuffle,
+  type CardCells,
+  type Marks,
+} from "../../../shared/bingo";
+
+interface Env { DB: D1Database }
+type Ctx = { request: Request; env: Env };
+type Row = Record<string, unknown>;
+
+const ONLINE_WINDOW_MS = 30_000;
+const json = (value: unknown, status = 200) => Response.json({ result: { data: { json: value } } }, { status });
+const fail = (message: string, code = "BAD_REQUEST", httpStatus = 400) =>
+  Response.json({ error: { json: { message, code, data: { code, httpStatus } } } }, { status: httpStatus });
+const now = () => new Date().toISOString();
+const randomId = (length: number) => {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(36)).join("").slice(0, length);
+};
+const token = () => randomId(40);
+const parseJson = <T>(value: unknown, fallback: T): T => {
+  try { return typeof value === "string" ? JSON.parse(value) as T : (value as T); } catch { return fallback; }
+};
+const inputOf = (request: Request, body: unknown): unknown => {
+  if (request.method === "GET") {
+    const raw = new URL(request.url).searchParams.get("input");
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    return parsed?.json ?? parsed;
+  }
+  if (Array.isArray(body)) return body[0]?.json ?? body[0];
+  return (body as { json?: unknown } | null)?.json ?? body;
+};
+const requiredString = (value: unknown, message: string) => {
+  if (typeof value !== "string" || !value.trim()) throw new ApiError(message);
+  return value.trim();
+};
+class ApiError extends Error { constructor(public message: string, public code = "BAD_REQUEST", public status = 400) { super(message); } }
+
+async function game(env: Env, id: string) {
+  return env.DB.prepare("SELECT * FROM games WHERE id = ?1 AND endedAt IS NULL LIMIT 1").bind(id).first<Row>();
+}
+async function host(env: Env, id: string, hostToken: string) {
+  const row = await game(env, id);
+  if (!row) throw new ApiError("ゲームが見つかりません", "NOT_FOUND", 404);
+  if (!hostToken || row.hostToken !== hostToken) throw new ApiError("ホスト権限がありません", "FORBIDDEN", 403);
+  return row;
+}
+async function player(env: Env, gameId: string, playerId: string) {
+  const row = await env.DB.prepare("SELECT * FROM players WHERE gameId = ?1 AND id = ?2 LIMIT 1").bind(gameId, playerId).first<Row>();
+  if (!row) throw new ApiError("参加情報が見つかりません", "NOT_FOUND", 404);
+  return row;
+}
+async function state(env: Env, gameId: string, hostToken?: string) {
+  const g = await game(env, gameId);
+  if (!g) throw new ApiError("ゲームが見つかりません", "NOT_FOUND", 404);
+  const [d, p] = await Promise.all([
+    env.DB.prepare("SELECT number FROM draws WHERE gameId = ?1 ORDER BY id").bind(gameId).all<Row>(),
+    env.DB.prepare("SELECT * FROM players WHERE gameId = ?1 ORDER BY createdAt").bind(gameId).all<Row>(),
+  ]);
+  const drawn = d.results.map((r: Row) => Number(r.number));
+  const drawnSet = new Set(drawn);
+  const computed = p.results.map((row: Row) => {
+    const card = parseJson<CardCells>(row.card, []);
+    const lines = card.length === 25 ? findBingoLines(card, drawnSet) : [];
+    return { row, card, lines };
+  });
+  const orderKey = (card: CardCells, lines: number[][]) => Math.max(-1, ...lines.flatMap(line => line.map(i => card[i] === null ? -1 : drawn.indexOf(card[i]!))));
+  const winners = computed.filter(c => c.lines.length).sort((a, b) => orderKey(a.card, a.lines) - orderKey(b.card, b.lines) || String(a.row.createdAt).localeCompare(String(b.row.createdAt)));
+  const orders = new Map(winners.map((c, i) => [String(c.row.id), i + 1]));
+  return {
+    gameId, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
+    remaining: MAX_NUMBER - drawn.length,
+    players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
+    totalPlayers: p.results.length,
+    bingoWinners: winners.map((c, i) => ({ id: c.row.id, name: c.row.name, order: i + 1 })),
+  };
+}
+async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
+  // create は入力なしで呼ばれるため、ゲームコードの検証は各既存ゲーム手続きで行う。
+  const id = typeof input?.gameId === "string" ? input.gameId.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+  const requireGameId = () => { if (!id || id.length < 4) throw new ApiError("ゲームコードが不正です"); return id; };
+  switch (proc) {
+    case "create": {
+      for (let i = 0; i < 8; i++) {
+        const gameId = generateGameCode(6, () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
+        const hostToken = token();
+        try { await env.DB.prepare("INSERT INTO games (id, hostToken, previousId, createdAt, updatedAt) VALUES (?1, ?2, NULL, ?3, ?3)").bind(gameId, hostToken, now()).run(); return { gameId, hostToken }; } catch (e) { if (i === 7) throw e; }
+      }
+      throw new ApiError("ゲームを作成できませんでした", "INTERNAL_SERVER_ERROR", 500);
+    }
+    case "state": return state(env, requireGameId(), input?.hostToken);
+    case "draw": {
+      const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h);
+      const rows = await env.DB.prepare("SELECT number FROM draws WHERE gameId = ?1").bind(gameId).all<Row>();
+      const used = new Set<number>(rows.results.map((r: Row) => Number(r.number))); const rest = Array.from({ length: MAX_NUMBER }, (_, i) => i + 1).filter(n => !used.has(n));
+      if (!rest.length) return null; const picked = shuffle(rest)[0];
+      try { await env.DB.prepare("INSERT INTO draws (gameId, number, createdAt) VALUES (?1, ?2, ?3)").bind(gameId, picked, now()).run(); } catch { throw new ApiError("抽選が重複しました。もう一度お試しください", "CONFLICT", 409); }
+      return picked;
+    }
+    case "reset": {
+      const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h); await env.DB.prepare("UPDATE games SET endedAt = ?1, updatedAt = ?1 WHERE id = ?2").bind(now(), gameId).run(); return dispatch("create", {}, env).then((v: any) => ({ ...v, previousId: gameId }));
+    }
+    case "join": {
+      const name = requiredString(input?.name, "名前を入力してください"); const theme = requiredString(input?.theme, "カードデザインが不正です");
+      const gameId = requireGameId(); if (name.length > 30) throw new ApiError("名前は30文字までです"); if (!isCardThemeId(theme)) throw new ApiError("カードデザインが不正です"); await game(env, gameId) || (() => { throw new ApiError("ゲームが見つかりません", "NOT_FOUND", 404); })();
+      const playerId = randomId(21), created = now(); await env.DB.prepare("INSERT INTO players (id, gameId, name, theme, card, marks, lastSeenAt, createdAt, updatedAt) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)").bind(playerId, gameId, name, theme, JSON.stringify(generateCard()), "{}", created).run(); return { playerId, state: await state(env, gameId) };
+    }
+    case "me": { const p = await player(env, id, requiredString(input?.playerId, "参加情報が見つかりません")); return { id: p.id, name: p.name, theme: p.theme, card: parseJson(p.card, []), marks: parseJson(p.marks, {}) }; }
+    case "setMark": {
+      const p = await player(env, id, requiredString(input?.playerId, "参加情報が見つかりません")); const index = Number(input?.index); if (!Number.isInteger(index) || index < 0 || index > 24) throw new ApiError("マスが不正です");
+      const marks = sanitizeMarks(parseJson(p.marks, {})); const key = String(index); if (marks[key]) return { index, color: marks[key], alreadyConfirmed: true }; const color = isMarkColor(input?.color) ? input.color : "red"; marks[key] = color; await env.DB.prepare("UPDATE players SET marks = ?1, lastSeenAt = ?2, updatedAt = ?2 WHERE gameId = ?3 AND id = ?4").bind(JSON.stringify(marks), now(), id, p.id).run(); return { index, color, alreadyConfirmed: false };
+    }
+    case "touch": { await player(env, id, requiredString(input?.playerId, "参加情報が見つかりません")); await env.DB.prepare("UPDATE players SET lastSeenAt = ?1 WHERE gameId = ?2 AND id = ?3").bind(now(), id, input.playerId).run(); return { ok: true }; }
+    case "leave": { await env.DB.prepare("DELETE FROM players WHERE gameId = ?1 AND id = ?2").bind(id, requiredString(input?.playerId, "参加情報が見つかりません")).run(); return { ok: true }; }
+    default: throw new ApiError("手続きが見つかりません", "NOT_FOUND", 404);
+  }
+}
+
+export const onRequest = async ({ request, env }: Ctx) => {
+  if (request.method !== "GET" && request.method !== "POST") return fail("GET または POST のみ対応しています", "METHOD_NOT_SUPPORTED", 405);
+  const proc = new URL(request.url).pathname.split("/api/trpc/")[1]?.replace(/\/$/, "") ?? "";
+  let body: unknown;
+  try { if (request.method === "POST") body = await request.json(); } catch { return fail("リクエストJSONを解析できません。POST body は {json: {...}} 形式で送信してください", "BAD_REQUEST", 400); }
+  try { return json(await dispatch(proc, inputOf(request, body), env)); }
+  catch (e) { if (e instanceof SyntaxError) return fail("input JSONを解析できません", "BAD_REQUEST", 400); if (e instanceof ApiError) return fail(e.message, e.code, e.status); console.error(e); return fail("サーバー内部エラー", "INTERNAL_SERVER_ERROR", 500); }
+};
