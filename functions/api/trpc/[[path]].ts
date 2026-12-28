@@ -89,7 +89,7 @@ async function state(env: Env, gameId: string, hostToken?: string) {
   const winners = computed.filter(c => c.lines.length).sort((a, b) => orderKey(a.card, a.lines) - orderKey(b.card, b.lines) || String(a.row.createdAt).localeCompare(String(b.row.createdAt)));
   const orders = new Map(winners.map((c, i) => [String(c.row.id), i + 1]));
   return {
-    gameId, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
+    gameId, round: g.updatedAt, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
     remaining: MAX_NUMBER - drawn.length,
     players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, reachLines: c.reachLines, isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
     totalPlayers: p.results.length,
@@ -125,10 +125,11 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
     case "reset": {
       const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h);
       const timestamp = now();
-      // コードは維持したまま、抽選履歴・参加者・各カードを全削除して再開する。
+      // 参加者は残し、抽選履歴を消して全員のカードを配り直す。
+      const members = await env.DB.prepare("SELECT id FROM players WHERE gameId = ?1").bind(gameId).all<Row>();
       await env.DB.batch([
         env.DB.prepare("DELETE FROM draws WHERE gameId = ?1").bind(gameId),
-        env.DB.prepare("DELETE FROM players WHERE gameId = ?1").bind(gameId),
+        ...members.results.map((m: Row) => env.DB.prepare("UPDATE players SET card = ?1, marks = '{}', updatedAt = ?2 WHERE id = ?3").bind(JSON.stringify(generateCard()), timestamp, m.id)),
         env.DB.prepare("UPDATE games SET endedAt = NULL, updatedAt = ?1 WHERE id = ?2").bind(timestamp, gameId),
       ]);
       return { gameId, hostToken: h };
