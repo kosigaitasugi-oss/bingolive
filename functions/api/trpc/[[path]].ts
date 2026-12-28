@@ -111,7 +111,11 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
       const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h);
       const rows = await env.DB.prepare("SELECT number FROM draws WHERE gameId = ?1").bind(gameId).all<Row>();
       const used = new Set<number>(rows.results.map((r: Row) => Number(r.number))); const rest = Array.from({ length: MAX_NUMBER }, (_, i) => i + 1).filter(n => !used.has(n));
-      if (!rest.length) return null; const picked = shuffle(rest)[0];
+      if (!rest.length) return null;
+// ホスト画面で確定した番号をそのまま保存する
+const requested = input?.number === undefined ? undefined : Number(input.number);
+if (requested !== undefined && !rest.includes(requested)) throw new ApiError("その番号はすでに抽選済みです", "CONFLICT", 409);
+const picked = requested ?? shuffle(rest)[0];
       try { await env.DB.prepare("INSERT INTO draws (gameId, number, createdAt) VALUES (?1, ?2, ?3)").bind(gameId, picked, now()).run(); } catch { throw new ApiError("抽選が重複しました。もう一度お試しください", "CONFLICT", 409); }
       return picked;
     }
