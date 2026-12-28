@@ -19,6 +19,7 @@ import { playSfx, preloadSfx, stopSfx, useSoundOn } from "@/lib/sfx";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { columnOf, normalizeGameCode, MAX_NUMBER } from "@shared/bingo";
+import { Chat } from "@/components/bingo/Chat";
 import confetti from "canvas-confetti";
 import { Copy, Dices, Home as HomeIcon, RotateCcw, Trophy, Users, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -325,16 +326,16 @@ export default function Host() {
       </header>
 
       <main className="relative z-10 flex flex-1 flex-col gap-4 px-4 pb-4 sm:px-6">
-        <div className="grid flex-1 gap-4 lg:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.6fr)]">
+        <div className="grid flex-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
           {/* QRコードを左、抽選を右 */}
-          <aside className="order-2 flex flex-col gap-4 lg:order-1">
-            <div className="mx-auto w-full max-w-sm">
+          <aside className="order-2 flex flex-col gap-4 lg:contents">
+            <div className="mx-auto w-full max-w-sm lg:order-1">
               <QrTicket url={joinUrl} code={gameId} />
               <p className="mt-2 text-center text-xs text-white/45">
                 参加者 {state.totalPlayers} 人 ・ いま接続中 {onlineCount} 人
               </p>
             </div>
-            <div className="flex-1 rounded-[28px] border border-white/10 bg-white/[0.03] p-4">
+            <div className="flex-1 rounded-[28px] border border-white/10 bg-white/[0.03] p-4 lg:order-3">
               <div className="mb-3 flex items-center gap-2">
                 <Trophy className="h-5 w-5 text-amber-300" />
                 <h2 className="font-round text-lg font-bold">ビンゴした人</h2>
@@ -368,7 +369,7 @@ export default function Host() {
             >
               {displayNumber ? (
                 <span
-                  className="font-display tabular-nums text-[30vw] leading-none sm:text-[20vw] lg:text-[17vw]"
+                  className="font-display tabular-nums text-[30vw] leading-none sm:text-[20vw] lg:text-[min(16vw,36vh)]"
                   style={{ color: spinning ? "#ffffff" : ballColor, textShadow: spinning ? undefined : `0 0 60px ${ballColor}55` }}
                 >
                   {displayNumber}
@@ -408,6 +409,7 @@ export default function Host() {
           <h2 className="font-round mb-3 text-sm font-bold tracking-[0.35em] text-white/60">でた数字</h2>
           <NumberBoard drawn={drawnSet} latest={latest} />
         </section>
+        <Chat gameId={gameId} hostToken={hostToken ?? undefined} />
       </main>
 
       {/* ビンゴ演出 */}
@@ -425,7 +427,13 @@ export default function Host() {
           </div>
         </div>
       )}
-      <ReachBroadcast players={state.players} hidden={!!celebrate} />
+      <ReachBroadcast
+        players={state.players}
+        hidden={!!celebrate}
+        onReach={() => {
+          if (soundOn) new Audio("/reach.mp3").play().catch(() => {});
+        }}
+      />
     </div>
   );
 }
