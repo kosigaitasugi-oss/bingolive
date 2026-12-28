@@ -37,8 +37,8 @@ export const appRouter = router({
       .query(({ input }) => bingo.getState(input.gameId, input.hostToken)),
 
     draw: publicProcedure
-      .input(z.object({ gameId: gameCode, hostToken }))
-      .mutation(({ input }) => bingo.drawNumber(input.gameId, input.hostToken)),
+      .input(z.object({ gameId: gameCode, hostToken, number: z.number().int().min(1).max(75).optional() }))
+      .mutation(({ input }) => bingo.drawNumber(input.gameId, input.hostToken, input.number)),
 
     reset: publicProcedure
       .input(z.object({ gameId: gameCode, hostToken }))
