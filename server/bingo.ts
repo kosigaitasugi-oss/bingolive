@@ -100,17 +100,21 @@ export async function requireHost(gameId: string, hostToken: string) {
   return game;
 }
 
-export async function drawNumber(gameId: string, hostToken: string): Promise<number | null> {
+/** number はホスト画面で確定した番号。省略した場合はサーバーが選ぶ。 */
+export async function drawNumber(gameId: string, hostToken: string, number?: number): Promise<number | null> {
   await requireHost(gameId, hostToken);
   const db = await requireDb();
 
   const existing = await db.select({ number: draws.number }).from(draws).where(eq(draws.gameId, gameId));
   const drawn = new Set(existing.map(r => r.number));
-  const remaining = [];
+  const remaining: number[] = [];
   for (let n = 1; n <= MAX_NUMBER; n++) if (!drawn.has(n)) remaining.push(n);
   if (remaining.length === 0) return null;
 
-  const [picked] = shuffle(remaining);
+  if (number !== undefined && !remaining.includes(number)) {
+    throw new TRPCError({ code: "CONFLICT", message: "その番号はすでに抽選済みです" });
+  }
+  const picked = number ?? shuffle(remaining)[0];
   try {
     await db.insert(draws).values({ gameId, number: picked });
   } catch (error) {
