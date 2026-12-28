@@ -184,8 +184,8 @@ export default function Host() {
       return;
     }
     const fresh = winners.filter(w => !knownWinners.current!.has(w.id));
+    knownWinners.current = new Set(winners.map(w => w.id));
     if (fresh.length === 0) return;
-    fresh.forEach(w => knownWinners.current!.add(w.id));
     const last = fresh[fresh.length - 1];
     setCelebrate(last);
     fireConfetti();
@@ -307,7 +307,7 @@ export default function Host() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>新しいゲームを開始しますか？</AlertDialogTitle>
                   <AlertDialogDescription>
-                    現在の抽選履歴（{state.drawnNumbers.length} 番）と、参加者 {state.totalPlayers} 人のカードがすべてリセットされます。この操作は元に戻せません。
+                    現在の抽選履歴（{state.drawnNumbers.length} 番）がリセットされ、参加者 {state.totalPlayers} 人のカードが配り直されます。この操作は元に戻せません。
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -440,6 +440,7 @@ export default function Host() {
     </div>
   );
 }
+
 
 function fireConfetti() {
   const colors = ["#ff2e93", "#ffd166", "#4fa3ff", "#33d17a", "#ffa033", "#8b5cf6"];
