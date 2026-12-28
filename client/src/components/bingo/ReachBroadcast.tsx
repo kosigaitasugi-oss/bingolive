@@ -1,0 +1,46 @@
+import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from "react";
+
+type Props = {
+  players: { id: string; name: string; reachLines: number[][]; isBingo: boolean }[];
+  /** 自分自身は除く（参加者画面には専用の表示があるため） */
+  selfId?: string;
+  hidden?: boolean;
+  className?: string;
+};
+
+/** 新しくリーチになった人の名前を画面に流す */
+export function ReachBroadcast({ players, selfId, hidden, className = "top-1/3" }: Props) {
+  const known = useRef<Set<string> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const reached = players.filter(p => p.reachLines.length > 0);
+    // 画面を開いた時点ですでにリーチの人は流さない
+    if (known.current === null) {
+      known.current = new Set(reached.map(p => p.id));
+      return;
+    }
+    const fresh = reached.filter(p => !known.current!.has(p.id));
+    fresh.forEach(p => known.current!.add(p.id));
+    const names = fresh.filter(p => p.id !== selfId && !p.isBingo).map(p => `${p.name} さん`);
+    if (names.length === 0) return;
+    setMessage(`${names.join("・")} リーチ！`);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setMessage(null), 5000);
+  }, [players, selfId]);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  if (!message || hidden) return null;
+  return (
+    <div className={cn("reach-notice pointer-events-none fixed inset-x-0 z-40 overflow-hidden", className)}>
+      <div key={message} className="reach-track font-round text-center text-5xl font-black text-amber-300 drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)] sm:text-7xl">
+        {message}
+      </div>
+    </div>
+  );
+}
