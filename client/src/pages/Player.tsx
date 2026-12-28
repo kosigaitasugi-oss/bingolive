@@ -1,5 +1,6 @@
 import { BingoCardView } from "@/components/bingo/BingoCardView";
 import { Brand } from "@/components/bingo/Brand";
+import { ReachBroadcast } from "@/components/bingo/ReachBroadcast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { COLUMN_COLORS, forgetPlayer, getPlayerId, savePlayerId } from "@/lib/bingo-storage";
@@ -517,6 +518,9 @@ function PlayerGame({
           </div>
         </div>
       )}
+
+      {/* ほかの参加者のリーチ */}
+      <ReachBroadcast players={stateQ.data.players} selfId={playerId} hidden={bingoNotice} className="top-1/2" />
 
       <main className="relative z-10 mx-auto flex max-w-md flex-col gap-4 px-4 pb-28 pt-4">
         {/* いまの番号 */}
