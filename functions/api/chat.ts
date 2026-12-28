@@ -19,7 +19,9 @@ export const onRequest = async ({ request, env }: Ctx) => {
     await env.DB.prepare("INSERT INTO chats (gameId, name, text, createdAt) VALUES (?1, ?2, ?3, ?4)").bind(gameId, name, text, new Date().toISOString()).run();
     return Response.json({ ok: true });
   }
-  // 新規ゲーム開始より前の発言は出さない
-  const rows = await env.DB.prepare("SELECT id, name, text FROM chats WHERE gameId = ?1 AND createdAt >= ?2 ORDER BY id DESC LIMIT 30").bind(gameId, game.updatedAt).all();
+  // 発言は8秒で消す。古いものはデータベースからも削除する
+  const cutoff = new Date(Date.now() - 8000).toISOString();
+  await env.DB.prepare("DELETE FROM chats WHERE createdAt < ?1").bind(cutoff).run();
+  const rows = await env.DB.prepare("SELECT id, name, text FROM chats WHERE gameId = ?1 AND createdAt >= ?2 ORDER BY id DESC LIMIT 30").bind(gameId, cutoff > game.updatedAt ? cutoff : game.updatedAt).all();
   return Response.json(rows.results.reverse());
 };
