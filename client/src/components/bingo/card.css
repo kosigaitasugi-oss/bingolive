@@ -1,0 +1,8 @@
+.bingo-compact { padding: 6px !important; border-radius: 18px; }
+.bingo-compact > div:first-child { margin-bottom: 4px; padding: 2px 0; font-size: 14px; }
+.bingo-compact > p { display: none; }
+/* 抽選済みでまだ押していないマス */
+.bingo-compact button:not(:disabled) { outline: 3px solid #fff; outline-offset: -1px; animation: hit-pulse .6s ease-in-out infinite alternate; }
+.bingo-compact button:not(:disabled)::after { content: "押す"; position: absolute; bottom: 1px; font-size: 10px; font-weight: 900; }
+@keyframes hit-pulse { to { transform: scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .bingo-compact button { animation: none !important; } }
