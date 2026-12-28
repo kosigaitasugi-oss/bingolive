@@ -376,6 +376,15 @@ function PlayerGame({
   const touch = trpc.bingo.touch.useMutation();
   const setMark = trpc.bingo.setMark.useMutation();
 
+  // 新規ゲームになったら、配り直されたカードを取り直す
+  const round = (stateQ.data as { round?: string } | undefined)?.round;
+  const prevRound = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!round) return;
+    if (prevRound.current && prevRound.current !== round) meQ.refetch();
+    prevRound.current = round;
+  }, [round]);
+
   const [marks, setMarks] = useState<Marks>({});
   useEffect(() => {
     if (meQ.data?.marks) setMarks(meQ.data.marks);
