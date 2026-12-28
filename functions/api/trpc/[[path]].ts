@@ -78,8 +78,11 @@ async function state(env: Env, gameId: string, hostToken?: string) {
   const drawnSet = new Set(drawn);
   const computed = p.results.map((row: Row) => {
     const card = parseJson<CardCells>(row.card, []);
-    const lines = card.length === 25 ? findBingoLines(card, drawnSet) : [];
-    const reachLines = card.length === 25 ? findReachLines(card, drawnSet) : [];
+    // 参加者が押して確定した番号だけを数える
+    const marks = parseJson<Record<string, unknown>>(row.marks, {});
+    const confirmed = new Set(card.filter((n, i): n is Exclude<typeof n, null> => n !== null && !!marks[String(i)] && drawnSet.has(n)));
+    const lines = card.length === 25 ? findBingoLines(card, confirmed) : [];
+    const reachLines = card.length === 25 ? findReachLines(card, confirmed) : [];
     return { row, card, lines, reachLines };
   });
   const orderKey = (card: CardCells, lines: number[][]) => Math.max(-1, ...lines.flatMap(line => line.map(i => card[i] === null ? -1 : drawn.indexOf(card[i]!))));
@@ -112,10 +115,10 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
       const rows = await env.DB.prepare("SELECT number FROM draws WHERE gameId = ?1").bind(gameId).all<Row>();
       const used = new Set<number>(rows.results.map((r: Row) => Number(r.number))); const rest = Array.from({ length: MAX_NUMBER }, (_, i) => i + 1).filter(n => !used.has(n));
       if (!rest.length) return null;
-// ホスト画面で確定した番号をそのまま保存する
-const requested = input?.number === undefined ? undefined : Number(input.number);
-if (requested !== undefined && !rest.includes(requested)) throw new ApiError("その番号はすでに抽選済みです", "CONFLICT", 409);
-const picked = requested ?? shuffle(rest)[0];
+      // ホスト画面で確定した番号をそのまま保存する
+      const requested = input?.number === undefined ? undefined : Number(input.number);
+      if (requested !== undefined && !rest.includes(requested)) throw new ApiError("その番号はすでに抽選済みです", "CONFLICT", 409);
+      const picked = requested ?? shuffle(rest)[0];
       try { await env.DB.prepare("INSERT INTO draws (gameId, number, createdAt) VALUES (?1, ?2, ?3)").bind(gameId, picked, now()).run(); } catch { throw new ApiError("抽選が重複しました。もう一度お試しください", "CONFLICT", 409); }
       return picked;
     }
