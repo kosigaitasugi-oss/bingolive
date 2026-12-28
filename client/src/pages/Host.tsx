@@ -1,6 +1,7 @@
 import { Brand } from "@/components/bingo/Brand";
 import { NumberBoard } from "@/components/bingo/NumberBoard";
 import { QrTicket } from "@/components/bingo/QrTicket";
+import { ReachBroadcast } from "@/components/bingo/ReachBroadcast";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +63,8 @@ export default function Host() {
   const rollSession = useRef(0);
   const rollingRef = useRef(false);
   const committingRef = useRef(false);
+  /** いま画面に出ている番号。確定を押すとこれが結果になる */
+  const shownRef = useRef(1);
 
   // 効果音のオン / オフ（既定はオン）
   const [soundOn, setSoundOn] = useSoundOn();
@@ -86,23 +89,24 @@ export default function Host() {
       stopSfx("drumroll");
     };
 
+    // 画面の番号をすぐ確定表示し、保存は後から行う。
+    stopSpin();
+    const n = shownRef.current;
+    setRollDisplay(n);
+    setConfirmedRoll(n);
+    playSfx("reveal");
+
     try {
-      // サーバーの返事が来るまでは回し続ける。
-      const n = await draw.mutateAsync({ gameId, hostToken });
-      stopSpin();
-      if (!committingRef.current) return; // 画面を離れた場合
-      if (n === null) {
-        toast("すべての番号を抽選しました");
-        return;
+      const saved = await draw.mutateAsync({ gameId, hostToken, number: n });
+      if (saved !== null && saved !== n) {
+        setRollDisplay(saved);
+        setConfirmedRoll(saved);
       }
-      // 番号・効果音・アニメーションを同時に出す。
-      setRollDisplay(n);
-      setConfirmedRoll(n);
-      playSfx("reveal");
-      // 確定保存後に再取得するため、ここで初めて参加者カードへ反映される。
+      // 保存後に再取得して、盤面と参加者カードへ反映する。
       await stateQ.refetch();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "抽選できませんでした");
+      setConfirmedRoll(null);
     } finally {
       stopSpin();
       committingRef.current = false;
@@ -124,10 +128,14 @@ export default function Host() {
     setRolling(true);
     playSfx("drumroll");
     const pickCandidate = () => rollCandidates[Math.floor(Math.random() * rollCandidates.length)];
-    setRollDisplay(pickCandidate());
+    const showCandidate = () => {
+      shownRef.current = pickCandidate();
+      setRollDisplay(shownRef.current);
+    };
+    showCandidate();
     spinTimer.current = setInterval(() => {
       if (rollSession.current !== session || !rollingRef.current) return;
-      setRollDisplay(pickCandidate());
+      showCandidate();
     }, 70);
     // 時間経過でも自動確定。途中で押せばその時点で確定する。
     rollTimer.current = setTimeout(finishRoll, ROLL_MS);
@@ -166,9 +174,6 @@ export default function Host() {
   const knownWinners = useRef<Set<string> | null>(null);
   const [celebrate, setCelebrate] = useState<{ name: string; order: number } | null>(null);
   const celebrateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const knownReach = useRef<Set<string>>(new Set());
-  const [reachNotice, setReachNotice] = useState<string | null>(null);
-  const reachTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!state) return;
@@ -186,18 +191,6 @@ export default function Host() {
     playSfx("levelup");
     if (celebrateTimer.current) clearTimeout(celebrateTimer.current);
     celebrateTimer.current = setTimeout(() => setCelebrate(null), 5000);
-  }, [state]);
-
-  useEffect(() => {
-    if (!state) return;
-    const fresh = state.players.find(p => p.reachLines?.length && !knownReach.current.has(String(p.id)));
-    state.players.forEach(p => {
-      if (p.reachLines?.length) knownReach.current.add(String(p.id));
-    });
-    if (!fresh || state.bingoWinners.some(w => w.id === fresh.id)) return;
-    setReachNotice(`${fresh.name} さん リーチ！`);
-    if (reachTimer.current) clearTimeout(reachTimer.current);
-    reachTimer.current = setTimeout(() => setReachNotice(null), 5000);
   }, [state]);
 
   const reset = trpc.bingo.reset.useMutation({
@@ -399,7 +392,7 @@ export default function Host() {
                 )}
               >
                 <Dices className={cn("h-9 w-9", rolling && "animate-spin")} />
-                {state.remaining <= 0 && !rolling && !committing ? "全番号 抽選済み" : rolling ? "抽選中…（タップで確定）" : committing ? "番号を確定中…" : "抽選する"}
+                {state.remaining <= 0 && !rolling && !committing ? "全番号 抽選済み" : rolling ? "抽選中…（タップで確定）" : committing ? "保存中…" : "抽選する"}
               </button>
             ) : (
               <p className="font-round mt-6 text-white/50">ホストの抽選を待っています</p>
@@ -432,11 +425,7 @@ export default function Host() {
           </div>
         </div>
       )}
-      {reachNotice && !celebrate && (
-        <div className="reach-notice pointer-events-none fixed inset-x-0 top-1/3 z-40 overflow-hidden">
-          <div className="reach-track font-round text-center text-5xl font-black text-amber-300 drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)] sm:text-7xl">{reachNotice}</div>
-        </div>
-      )}
+      <ReachBroadcast players={state.players} hidden={!!celebrate} />
     </div>
   );
 }
