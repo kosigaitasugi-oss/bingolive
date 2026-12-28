@@ -409,7 +409,10 @@ export default function Host() {
           <h2 className="font-round mb-3 text-sm font-bold tracking-[0.35em] text-white/60">でた数字</h2>
           <NumberBoard drawn={drawnSet} latest={latest} />
         </section>
-        <Chat gameId={gameId} hostToken={hostToken ?? undefined} />
+        {/* スクロールしなくても見えるように画面下に固定 */}
+        <div className="sticky bottom-0 z-30 rounded-2xl border border-white/10 bg-stage/95 p-3">
+          <Chat gameId={gameId} hostToken={hostToken ?? undefined} />
+        </div>
       </main>
 
       {/* ビンゴ演出 */}
