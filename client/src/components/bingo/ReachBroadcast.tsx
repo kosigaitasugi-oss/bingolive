@@ -25,7 +25,8 @@ export function ReachBroadcast({ players, selfId, hidden, className = "top-1/3",
       return;
     }
     const fresh = reached.filter(p => !known.current!.has(p.id));
-    fresh.forEach(p => known.current!.add(p.id));
+    // 新規ゲーム後にもう一度流せるよう、いまリーチの人だけを覚える
+    known.current = new Set(reached.map(p => p.id));
     const names = fresh.filter(p => p.id !== selfId && !p.isBingo).map(p => `${p.name} さん`);
     if (names.length === 0) return;
     setMessage(`${names.join("・")} リーチ！`);
