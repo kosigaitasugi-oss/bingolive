@@ -16,6 +16,8 @@ import {
   type CardTheme,
   type Marks,
 } from "@shared/bingo";
+import { Chat } from "@/components/bingo/Chat";
+import "@/components/bingo/card.css";
 import confetti from "canvas-confetti";
 import { Check, Loader2, PartyPopper, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -366,8 +368,14 @@ function PlayerGame({
   const card = (meQ.data?.card ?? null) as CardCells | null;
   const drawnSet = useMemo(() => new Set(stateQ.data?.drawnNumbers ?? []), [stateQ.data?.drawnNumbers]);
   const latest = stateQ.data?.drawnNumbers.length ? stateQ.data.drawnNumbers[stateQ.data.drawnNumbers.length - 1] : null;
-  const bingoLines = useMemo(() => (card ? findBingoLines(card, drawnSet) : []), [card, drawnSet]);
-  const reachLines = useMemo(() => (card ? findReachLines(card, drawnSet) : []), [card, drawnSet]);
+  // 押して確定した番号だけをリーチ・ビンゴの対象にする
+  const confirmed = useMemo(
+    () => new Set((card ?? []).filter((n, i): n is number => n !== null && !!marks[String(i)] && drawnSet.has(n))),
+    [card, marks, drawnSet]
+  );
+  const [auto, setAuto] = useState(() => localStorage.getItem("bingo-auto") === "1");
+  const bingoLines = useMemo(() => (card ? findBingoLines(card, confirmed) : []), [card, confirmed]);
+  const reachLines = useMemo(() => (card ? findReachLines(card, confirmed) : []), [card, confirmed]);
   const isBingo = bingoLines.length > 0;
   const [bingoNotice, setBingoNotice] = useState(false);
   const [reachNotice, setReachNotice] = useState(false);
@@ -376,12 +384,10 @@ function PlayerGame({
 
   // 新しい抽選の通知
   const prevLatest = useRef<number | null | undefined>(undefined);
-  const [hitFlash, setHitFlash] = useState(0);
   useEffect(() => {
     if (!stateQ.data || !card) return;
     const cur = latest;
     if (prevLatest.current !== undefined && cur !== null && cur !== prevLatest.current) {
-      setHitFlash(Date.now());
       if (card.includes(cur)) {
         toast.success(`アタリ！ ${columnOf(cur)}-${cur} があなたのカードに`, { duration: 4000 });
         vibrate();
@@ -440,6 +446,13 @@ function PlayerGame({
     );
   };
 
+  useEffect(() => {
+    localStorage.setItem("bingo-auto", auto ? "1" : "0");
+    if (!auto || !card || setMark.isPending || setMark.isError) return;
+    const index = card.findIndex((n, i) => n !== null && drawnSet.has(n) && !marks[String(i)]);
+    if (index >= 0) handleTap(index);
+  }, [auto, card, drawnSet, marks, setMark.isPending, setMark.isError]);
+
   if (invalid || gameGone) {
     return <Shell><Loader2 className="h-8 w-8 animate-spin text-magenta" /></Shell>;
   }
@@ -475,7 +488,7 @@ function PlayerGame({
   const drawnCount = stateQ.data.drawnNumbers.length;
 
   return (
-    <div className="relative min-h-[100dvh] bg-stage text-white">
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-stage text-white">
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -522,48 +535,29 @@ function PlayerGame({
       {/* ほかの参加者のリーチ */}
       <ReachBroadcast players={stateQ.data.players} selfId={playerId} hidden={bingoNotice} className="top-1/2" />
 
-      <main className="relative z-10 mx-auto flex max-w-md flex-col gap-4 px-4 pb-28 pt-4">
-        {/* いまの番号 */}
-        <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
-          <div className="flex items-center gap-4">
-            <span className="font-round flex-1 text-xs font-bold tracking-[0.3em] text-white/45">いまの番号</span>
-            {latest ? (
-              <div key={latest} className="pop-in flex items-baseline gap-1.5" style={{ color: COLUMN_COLORS[letter!] }}>
-                <span className="font-display text-6xl leading-none tabular-nums" style={{ textShadow: `0 0 30px ${COLUMN_COLORS[letter!]}66` }}>
-                  {latest}
-                </span>
-              </div>
-            ) : (
-              <div className="font-round text-right text-sm text-white/50">
-                まだ抽選は始まっていません。
-                <br />
-                主催者のスタートを待ってね
-              </div>
-            )}
-          </div>
-          {latest && (
-            <div
-              key={hitFlash}
-              className={cn(
-                "font-round mt-3 rounded-2xl px-3 py-2 text-center text-sm font-bold",
-                iHaveIt ? "bg-magenta/20 text-white" : "bg-white/5 text-white/45"
-              )}
-            >
-              {iHaveIt ? "この番号はあなたのカードにあります！光ったマスをタップ" : "あなたのカードにはありません"}
-            </div>
-          )}
-        </section>
+      <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-2 px-3 py-2">
+        <div className="font-round flex items-center gap-3">
+          <span key={latest ?? "none"} className="pop-in font-display text-5xl leading-none tabular-nums" style={{ color: letter ? COLUMN_COLORS[letter] : undefined }}>
+            {latest ?? "—"}
+          </span>
+          <span className="flex-1 text-xs text-white/60">{latest === null ? "抽選を待っています" : iHaveIt ? "カードにあります" : "カードにありません"}</span>
+          <label className="flex items-center gap-2 text-sm font-bold">
+            <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} className="h-5 w-5 accent-magenta" />
+            自動で確定
+          </label>
+        </div>
 
         {/* カード */}
         <BingoCardView
           card={card}
           theme={theme}
           drawn={drawnSet}
-          marks={marks}
+          marks={{ ...marks, "12": "red" }}
           bingoLines={bingoLines}
           onCellTap={handleTap}
-          className="w-full"
+          className="bingo-compact mx-auto w-full max-w-[calc(100dvh-300px)]"
         />
+        <div className="mt-auto"><Chat gameId={gameId} playerId={playerId} /></div>
       </main>
 
     </div>
