@@ -114,6 +114,8 @@ function JoinForm({
   const [themeId, setThemeId] = useState<string>(CARD_THEMES[0].id);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [joining, setJoining] = useState(false);
+  const [notice, setNotice] = useState(false);
+  const [autoJoin, setAutoJoin] = useState(() => localStorage.getItem("bingo-auto") === "1");
 
   const stateQ = trpc.bingo.state.useQuery(
     { gameId },
@@ -184,9 +186,19 @@ function JoinForm({
     }
   };
 
+  // 名前を確認してから注意事項を出す
+  const openNotice = () => {
+    const input = document.getElementById("name") as HTMLInputElement | null;
+    if (!(input?.value || name).trim()) {
+      toast.error("名前を入力してください");
+      return;
+    }
+    setNotice(true);
+  };
+
   return (
     <Shell>
-      <form onSubmit={e => { e.preventDefault(); submitJoin(); }} className="w-full max-w-md">
+      <form onSubmit={e => { e.preventDefault(); openNotice(); }} className="w-full max-w-md">
         <div className="text-center">
           <Brand size="md" className="justify-center" />
           <p className="font-round mt-4 text-white/60">
@@ -224,7 +236,7 @@ function JoinForm({
         <Button
           type="button"
           disabled={submitted}
-          onClick={submitJoin}
+          onClick={openNotice}
           className="font-round mt-6 h-16 w-full rounded-2xl bg-magenta text-xl font-black text-white shadow-[0_12px_40px_-8px_rgba(255,46,147,0.8)] hover:bg-magenta/90"
         >
           {submitted ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Sparkles className="mr-2 h-5 w-5" />}
@@ -234,6 +246,35 @@ function JoinForm({
           すでに {state.drawnNumbers.length} 番が抽選済み ・ 参加後すぐ反映されます
         </p>
       </form>
+
+      {notice && (
+        <div role="dialog" aria-modal="true" aria-labelledby="notice-title" className="fixed inset-0 z-50 flex items-center justify-center bg-stage/85 p-5">
+          <div className="font-round w-full max-w-sm rounded-3xl border border-white/15 bg-stage-2 p-5">
+            <h2 id="notice-title" className="text-xl font-black">参加する前に</h2>
+            <p className="mt-3 text-sm leading-7 text-white/80">
+              自動確定を有効にしていないと、番号が抽選されてもマスは確定しません。
+              <b className="text-amber-300">自分で「押す」までリーチ・ビンゴになりません。</b>
+              押すまでは、会場の画面の「ビンゴした人」にも載りません。
+            </p>
+            <label className="mt-4 flex items-center gap-3 font-bold">
+              <input type="checkbox" checked={autoJoin} onChange={e => setAutoJoin(e.target.checked)} className="h-5 w-5 accent-magenta" />
+              自動で確定する
+            </label>
+            <Button
+              type="button"
+              disabled={submitted}
+              onClick={() => {
+                localStorage.setItem("bingo-auto", autoJoin ? "1" : "0");
+                submitJoin();
+              }}
+              className="mt-5 h-14 w-full rounded-2xl bg-magenta text-lg font-black text-white hover:bg-magenta/90"
+            >
+              確認して参加する
+            </Button>
+            <button type="button" onClick={() => setNotice(false)} className="mt-3 w-full text-sm text-white/60">戻る</button>
+          </div>
+        </div>
+      )}
     </Shell>
   );
 }
