@@ -74,6 +74,7 @@ export default function Host() {
   }, []);
 
   const draw = trpc.bingo.draw.useMutation();
+  const utils = trpc.useUtils();
 
   const finishRoll = useCallback(async () => {
     if (!rollingRef.current || committingRef.current || !hostToken) return;
@@ -103,8 +104,14 @@ export default function Host() {
         setRollDisplay(saved);
         setConfirmedRoll(saved);
       }
-      // 保存後に再取得して、盤面と参加者カードへ反映する。
-      await stateQ.refetch();
+      // 再取得を待たず、保存できた番号をすぐ盤面に反映する
+      const number = saved ?? n;
+      utils.bingo.state.setData({ gameId, hostToken }, old =>
+        old && !old.drawnNumbers.includes(number)
+          ? { ...old, drawnNumbers: [...old.drawnNumbers, number], remaining: old.remaining - 1 }
+          : old
+      );
+      void stateQ.refetch();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "抽選できませんでした");
       setConfirmedRoll(null);
@@ -115,7 +122,7 @@ export default function Host() {
       setCommitting(false);
       setHeld(undefined);
     }
-  }, [draw, gameId, hostToken, stateQ]);
+  }, [draw, gameId, hostToken, stateQ, utils]);
 
   const handleDraw = useCallback(async () => {
     if (!hostToken || rollingRef.current || committingRef.current || !state) return;
@@ -440,7 +447,6 @@ export default function Host() {
     </div>
   );
 }
-
 
 function fireConfetti() {
   const colors = ["#ff2e93", "#ffd166", "#4fa3ff", "#33d17a", "#ffa033", "#8b5cf6"];
