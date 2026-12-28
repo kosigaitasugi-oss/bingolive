@@ -485,7 +485,6 @@ function PlayerGame({
   const theme = CARD_THEMES.find(t => t.id === meQ.data.theme) ?? CARD_THEMES[0];
   const letter = latest ? columnOf(latest) : null;
   const iHaveIt = latest !== null && card.includes(latest);
-  const drawnCount = stateQ.data.drawnNumbers.length;
 
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-stage text-white">
@@ -496,25 +495,13 @@ function PlayerGame({
         }}
       />
 
-      <header className="sticky top-0 z-30 border-b border-white/5 bg-stage/85 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
-          <Brand size="sm" />
-          <div className="min-w-0">
-            <div className="truncate font-round text-base font-black leading-tight">{meQ.data.name} さん</div>
-            <div className="text-[11px] text-white/50">
-              {theme.name} カード ・ 抽選 {drawnCount}/75
-            </div>
+      {isBingo && (
+        <div className="bingo-ribbon relative z-30">
+          <div className="flex items-center justify-center gap-2 bg-stage/30 py-1.5 text-sm font-black text-stage">
+            <PartyPopper className="h-4 w-4" /> BINGO! ビンゴになりました！
           </div>
-          <div className="ml-auto font-display text-sm tracking-[0.2em] text-white/60">{gameId}</div>
         </div>
-        {isBingo && (
-          <div className="bingo-ribbon">
-            <div className="flex items-center justify-center gap-2 bg-stage/30 py-1.5 text-sm font-black text-stage">
-              <PartyPopper className="h-4 w-4" /> BINGO! ビンゴになりました！
-            </div>
-          </div>
-        )}
-      </header>
+      )}
 
       {bingoNotice && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-stage/55 px-4 backdrop-blur-sm">
@@ -555,7 +542,7 @@ function PlayerGame({
           marks={{ ...marks, "12": "red" }}
           bingoLines={bingoLines}
           onCellTap={handleTap}
-          className="bingo-compact mx-auto w-full max-w-[calc(100dvh-300px)]"
+          className="bingo-compact mx-auto w-full max-w-[calc(100dvh-250px)]"
         />
         <div className="mt-auto"><Chat gameId={gameId} playerId={playerId} /></div>
       </main>
