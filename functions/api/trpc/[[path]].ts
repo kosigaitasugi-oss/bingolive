@@ -111,7 +111,16 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
     }
     case "state": return state(env, requireGameId(), input?.hostToken);
     case "draw": {
-      const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h);
+      const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません");
+      const n = Number(input?.number);
+      if (Number.isInteger(n) && n >= 1 && n <= MAX_NUMBER) {
+        // 権限確認・重複確認・保存を1回の問い合わせで行う
+        const saved = await env.DB.prepare("INSERT INTO draws (gameId, number, createdAt) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM games WHERE id = ?1 AND hostToken = ?4 AND endedAt IS NULL) AND NOT EXISTS (SELECT 1 FROM draws WHERE gameId = ?1 AND number = ?2)").bind(gameId, n, now(), h).run();
+        if (saved.meta.changes) return n;
+        await host(env, gameId, h);
+        throw new ApiError("その番号はすでに抽選済みです", "CONFLICT", 409);
+      }
+      await host(env, gameId, h);
       const rows = await env.DB.prepare("SELECT number FROM draws WHERE gameId = ?1").bind(gameId).all<Row>();
       const used = new Set<number>(rows.results.map((r: Row) => Number(r.number))); const rest = Array.from({ length: MAX_NUMBER }, (_, i) => i + 1).filter(n => !used.has(n));
       if (!rest.length) return null;
