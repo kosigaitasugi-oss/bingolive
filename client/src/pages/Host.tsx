@@ -15,13 +15,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { COLUMN_COLORS, getHostToken, saveHostToken } from "@/lib/bingo-storage";
+import { speak } from "@/lib/speech";
 import { playSfx, preloadSfx, stopSfx, useSoundOn } from "@/lib/sfx";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { columnOf, normalizeGameCode, MAX_NUMBER } from "@shared/bingo";
 import { Chat } from "@/components/bingo/Chat";
 import confetti from "canvas-confetti";
-import { Copy, Dices, Home as HomeIcon, RotateCcw, Trophy, Users, Volume2, VolumeX } from "lucide-react";
+import { Copy, Dices, Home as HomeIcon, Mic, MicOff, RotateCcw, Trophy, Users, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
@@ -29,15 +30,6 @@ import { Link, useParams } from "wouter";
 const POLL_MS = 1500;
 /** ドラムロール (drumroll.mp3) の長さに合わせた抽選演出時間 */
 const ROLL_MS = 4500;
-
-/** ブラウザの読み上げ機能で日本語を読む（非対応の端末では何もしない） */
-function speak(text: string) {
-  if (!("speechSynthesis" in window)) return;
-  const voice = new SpeechSynthesisUtterance(text);
-  voice.lang = "ja-JP";
-  voice.rate = 0.95;
-  window.speechSynthesis.speak(voice);
-}
 
 export default function Host() {
   const params = useParams<{ gameId: string }>();
@@ -78,6 +70,13 @@ export default function Host() {
 
   // 効果音のオン / オフ（既定はオン）
   const [soundOn, setSoundOn] = useSoundOn();
+  // 読み上げのオン / オフ（効果音とは別に切り替える）
+  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem("bingolive:voice") !== "off");
+  const toggleVoice = () => {
+    localStorage.setItem("bingolive:voice", voiceOn ? "off" : "on");
+    if (voiceOn) window.speechSynthesis?.cancel();
+    setVoiceOn(!voiceOn);
+  };
   useEffect(() => {
     preloadSfx("drumroll", "reveal", "levelup");
   }, []);
@@ -107,7 +106,7 @@ export default function Host() {
     setConfirmedRoll(n);
     playSfx("reveal");
     // 効果音と重ならないように少し待つ
-    if (soundOn) setTimeout(() => speak(`${n}番`), 700);
+    if (voiceOn) setTimeout(() => speak(`${n}番`), 700);
 
     try {
       const saved = await draw.mutateAsync({ gameId, hostToken, number: n });
@@ -133,7 +132,7 @@ export default function Host() {
       setCommitting(false);
       setHeld(undefined);
     }
-  }, [draw, gameId, hostToken, stateQ, utils, soundOn]);
+  }, [draw, gameId, hostToken, stateQ, utils, voiceOn]);
 
   const handleDraw = useCallback(async () => {
     if (!hostToken || rollingRef.current || committingRef.current || !state) return;
@@ -208,7 +207,7 @@ export default function Host() {
     setCelebrate(last);
     fireConfetti();
     playSfx("levelup");
-    if (soundOn) setTimeout(() => speak(`${last.name}さん、ビンゴです`), 1500);
+    if (voiceOn) setTimeout(() => speak(`${last.name}さん、ビンゴです`), 1500);
     if (celebrateTimer.current) clearTimeout(celebrateTimer.current);
     celebrateTimer.current = setTimeout(() => setCelebrate(null), 5000);
   }, [state]);
@@ -311,6 +310,16 @@ export default function Host() {
             className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
           >
             {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={toggleVoice}
+            aria-label={voiceOn ? "読み上げをオフにする" : "読み上げをオンにする"}
+            title={voiceOn ? "読み上げ：オン" : "読み上げ：オフ"}
+            className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
+          >
+            {voiceOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
           </Button>
           {isHost && (
             <AlertDialog>
@@ -452,10 +461,12 @@ export default function Host() {
       <ReachBroadcast
         players={state.players}
         hidden={!!celebrate}
-        onReach={() => {
+        onReach={names => {
+          if (voiceOn) setTimeout(() => speak(`${names.join("、")}、リーチです`), 1200);
           if (!soundOn) return;
-          new Audio("/reach.mp3").play().catch(() => {});
-          setTimeout(() => speak("リーチです"), 1200);
+          const chime = new Audio("/reach.mp3");
+          chime.volume = 0.5; // 読み上げより小さくする
+          chime.play().catch(() => {});
         }}
       />
     </div>
