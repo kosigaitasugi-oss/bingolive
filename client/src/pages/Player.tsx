@@ -24,7 +24,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
 
-const POLL_MS = 1500;
+const POLL_MS = 700;
 const TOUCH_MS = 25_000;
 
 export default function Player() {
