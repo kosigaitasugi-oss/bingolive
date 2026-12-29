@@ -8,7 +8,7 @@ type Props = {
   hidden?: boolean;
   className?: string;
   /** 誰かが新しくリーチになったとき */
-  onReach?: () => void;
+  onReach?: (names: string[]) => void;
 };
 
 /** 新しくリーチになった人の名前を画面に流す */
@@ -30,7 +30,7 @@ export function ReachBroadcast({ players, selfId, hidden, className = "top-1/3",
     const names = fresh.filter(p => p.id !== selfId && !p.isBingo).map(p => `${p.name} さん`);
     if (names.length === 0) return;
     setMessage(`${names.join("・")} リーチ！`);
-    onReach?.();
+    onReach?.(names);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setMessage(null), 5000);
   }, [players, selfId]);
