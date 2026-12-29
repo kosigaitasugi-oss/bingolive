@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+const STAMPS = ["おめでとう", "惜しい！", "負けました", "やばい", "当たれ！", "ドキドキ", "あと少し！", "ナイス！", "次こそ！", "ありがとう"];
+
 type Message = { id: number; name: string; text: string };
 
 export function Chat({ gameId, playerId, hostToken }: { gameId: string; playerId?: string; hostToken?: string }) {
@@ -23,13 +25,14 @@ export function Chat({ gameId, playerId, hostToken }: { gameId: string; playerId
     return () => clearInterval(t);
   }, [load]);
 
-  const send = async () => {
-    if (!text.trim() || sending) return;
+  const send = async (stamp?: string) => {
+    const body = stamp ?? text;
+    if (!body.trim() || sending) return;
     setSending(true);
     try {
-      const res = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ gameId, playerId, hostToken, text }) });
+      const res = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ gameId, playerId, hostToken, text: body }) });
       if (!res.ok) throw new Error();
-      setText("");
+      if (!stamp) setText(""); // 書きかけの文は残す
       await load();
     } catch {
       toast.error("送信できませんでした。もう一度送ってください");
@@ -45,11 +48,20 @@ export function Chat({ gameId, playerId, hostToken }: { gameId: string; playerId
           <li key={m.id} className="break-all"><b className="mr-2 text-amber-300">{m.name}</b>{m.text}</li>
         ))}
       </ul>
+      {/* 定型文：横にスクロールして選び、タップで送信 */}
+      <div className="mt-1 flex gap-2 overflow-x-auto pb-1">
+        {STAMPS.map(s => (
+          <button key={s} type="button" onClick={() => send(s)} disabled={sending}
+            className="h-9 shrink-0 rounded-full border border-white/20 bg-white/5 px-3 text-sm font-bold text-white disabled:opacity-50">
+            {s}
+          </button>
+        ))}
+      </div>
       <div className="mt-1 flex gap-2">
         <input value={text} onChange={e => setText(e.target.value)} maxLength={100} placeholder="メッセージ"
           onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && send()}
           className="h-10 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 text-base text-white" />
-        <button type="button" onClick={send} disabled={sending} className="h-10 rounded-xl bg-magenta px-4 font-bold text-white disabled:opacity-50">送信</button>
+        <button type="button" onClick={() => send()} disabled={sending} className="h-10 rounded-xl bg-magenta px-4 font-bold text-white disabled:opacity-50">送信</button>
       </div>
     </div>
   );
