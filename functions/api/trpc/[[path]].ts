@@ -85,8 +85,11 @@ async function state(env: Env, gameId: string, hostToken?: string) {
     const reachLines = card.length === 25 ? findReachLines(card, confirmed) : [];
     return { row, card, lines, reachLines };
   });
-  const orderKey = (card: CardCells, lines: number[][]) => Math.max(-1, ...lines.flatMap(line => line.map(i => card[i] === null ? -1 : drawn.indexOf(card[i]!))));
-  const winners = computed.filter(c => c.lines.length).sort((a, b) => orderKey(a.card, a.lines) - orderKey(b.card, b.lines) || String(a.row.createdAt).localeCompare(String(b.row.createdAt)));
+  // 順位は、押してビンゴになった時刻が早い順（表がまだない場合は空）
+  const w = await env.DB.prepare("SELECT playerId, at FROM wins WHERE gameId = ?1").bind(gameId).all<Row>().catch(() => ({ results: [] as Row[] }));
+  const wonAt = new Map<string, string>(w.results.map((r: Row) => [String(r.playerId), String(r.at)]));
+  const at = (c: { row: Row }) => wonAt.get(String(c.row.id)) ?? "9999";
+  const winners = computed.filter(c => c.lines.length).sort((a, b) => at(a).localeCompare(at(b)));
   const orders = new Map(winners.map((c, i) => [String(c.row.id), i + 1]));
   return {
     gameId, round: g.updatedAt, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
@@ -101,7 +104,7 @@ async function system(env: Env, gameId: string, text: string) {
   await env.DB.prepare("INSERT INTO chats (gameId, name, text, createdAt) VALUES (?1, 'システム', ?2, ?3)").bind(gameId, text, now()).run();
 }
 /** このマスの確定で新しくリーチ・ビンゴになったら、チャットにシステム発言を出す */
-async function announce(env: Env, gameId: string, name: string, card: CardCells, marks: Marks, key: string) {
+async function announce(env: Env, gameId: string, playerId: string, name: string, card: CardCells, marks: Marks, key: string) {
   if (card.length !== 25) return;
   const d = await env.DB.prepare("SELECT number FROM draws WHERE gameId = ?1").bind(gameId).all<Row>();
   const drawn = new Set(d.results.map((r: Row) => Number(r.number)));
@@ -111,6 +114,10 @@ async function announce(env: Env, gameId: string, name: string, card: CardCells,
   };
   const before = check(key), after = check();
   const text = !before.bingo && after.bingo ? `${name}さん ビンゴ！` : !after.bingo && !before.reach && after.reach ? `${name}さん リーチ！` : null;
+  if (!before.bingo && after.bingo) {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS wins (playerId TEXT PRIMARY KEY, gameId TEXT, at TEXT)").run();
+    await env.DB.prepare("INSERT OR IGNORE INTO wins (playerId, gameId, at) VALUES (?1, ?2, ?3)").bind(playerId, gameId, now()).run();
+  }
   if (text) await system(env, gameId, text);
 }
 async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
@@ -151,6 +158,8 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
     case "reset": {
       const gameId = requireGameId(); const h = requiredString(input?.hostToken, "ホスト権限がありません"); await host(env, gameId, h);
       const timestamp = now();
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS wins (playerId TEXT PRIMARY KEY, gameId TEXT, at TEXT)").run();
+      await env.DB.prepare("DELETE FROM wins WHERE gameId = ?1").bind(gameId).run();
       // 参加者は残し、抽選履歴を消して全員のカードを配り直す。
       const members = await env.DB.prepare("SELECT id FROM players WHERE gameId = ?1").bind(gameId).all<Row>();
       await env.DB.batch([
@@ -168,7 +177,7 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
     case "me": { const p = await player(env, id, requiredString(input?.playerId, "参加情報が見つかりません")); return { id: p.id, name: p.name, theme: p.theme, card: parseJson(p.card, []), marks: parseJson(p.marks, {}) }; }
     case "setMark": {
       const p = await player(env, id, requiredString(input?.playerId, "参加情報が見つかりません")); const index = Number(input?.index); if (!Number.isInteger(index) || index < 0 || index > 24) throw new ApiError("マスが不正です");
-      const marks = sanitizeMarks(parseJson(p.marks, {})); const key = String(index); if (marks[key]) return { index, color: marks[key], alreadyConfirmed: true }; const color = isMarkColor(input?.color) ? input.color : "red"; marks[key] = color; await env.DB.prepare("UPDATE players SET marks = ?1, lastSeenAt = ?2, updatedAt = ?2 WHERE gameId = ?3 AND id = ?4").bind(JSON.stringify(marks), now(), id, p.id).run(); await announce(env, id, String(p.name), parseJson<CardCells>(p.card, []), marks, key); return { index, color, alreadyConfirmed: false };
+      const marks = sanitizeMarks(parseJson(p.marks, {})); const key = String(index); if (marks[key]) return { index, color: marks[key], alreadyConfirmed: true }; const color = isMarkColor(input?.color) ? input.color : "red"; marks[key] = color; await env.DB.prepare("UPDATE players SET marks = ?1, lastSeenAt = ?2, updatedAt = ?2 WHERE gameId = ?3 AND id = ?4").bind(JSON.stringify(marks), now(), id, p.id).run(); await announce(env, id, String(p.id), String(p.name), parseJson<CardCells>(p.card, []), marks, key); return { index, color, alreadyConfirmed: false };
     }
     case "touch": { await player(env, id, requiredString(input?.playerId, "参加情報が見つかりません")); await env.DB.prepare("UPDATE players SET lastSeenAt = ?1 WHERE gameId = ?2 AND id = ?3").bind(now(), id, input.playerId).run(); return { ok: true }; }
     case "leave": { await env.DB.prepare("DELETE FROM players WHERE gameId = ?1 AND id = ?2").bind(id, requiredString(input?.playerId, "参加情報が見つかりません")).run(); return { ok: true }; }
