@@ -9,6 +9,7 @@ export function Chat({ gameId, playerId, hostToken }: { gameId: string; playerId
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [open, setOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -42,12 +43,21 @@ export function Chat({ gameId, playerId, hostToken }: { gameId: string; playerId
   };
 
   return (
-    <div className="font-round w-full">
+    <div className="font-round relative w-full">
       <ul className="flex h-12 flex-col-reverse overflow-y-auto text-sm leading-6" aria-live="polite">
         {[...messages].reverse().map(m => (
           <li key={m.id} className="break-all"><b className="mr-2 text-amber-300">{m.name}</b>{m.text}</li>
         ))}
       </ul>
+      {/* 送信欄は参加者だけ。ホストは読むだけ */}
+      {playerId && (
+        <>
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+            className="mt-1 h-9 w-full rounded-xl border border-white/20 bg-white/5 text-sm font-bold text-white">
+            {open ? "▼ 閉じる" : "▲ メッセージを送る"}
+          </button>
+          {open && (
+            <div className="absolute inset-x-0 bottom-full z-30 rounded-2xl border border-white/15 bg-stage-2 p-2">
       {/* 定型文：横にスクロールして選び、タップで送信 */}
       <div className="mt-1 flex gap-2 overflow-x-auto pb-1">
         {STAMPS.map(s => (
@@ -63,6 +73,10 @@ export function Chat({ gameId, playerId, hostToken }: { gameId: string; playerId
           className="h-10 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 text-base text-white" />
         <button type="button" onClick={() => send()} disabled={sending} className="h-10 rounded-xl bg-magenta px-4 font-bold text-white disabled:opacity-50">送信</button>
       </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
