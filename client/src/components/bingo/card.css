@@ -6,3 +6,7 @@
 .bingo-compact button:not(:disabled)::after { content: "押す"; position: absolute; bottom: 1px; font-size: 10px; font-weight: 900; }
 @keyframes hit-pulse { to { transform: scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .bingo-compact button { animation: none !important; } }
+/* 押せるマスは、どのカードデザインでも黄色地に黒文字（確定済みの赤と区別する） */
+.bingo-compact button:not(:disabled) { background: #ffe600 !important; border-color: #ffe600 !important; }
+.bingo-compact button:not(:disabled),
+.bingo-compact button:not(:disabled) * { color: #111 !important; text-shadow: none !important; }
