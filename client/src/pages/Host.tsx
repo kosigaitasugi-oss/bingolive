@@ -486,16 +486,13 @@ export default function Host() {
 
       {/* ビンゴ演出 */}
       {celebrate && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-stage/70 backdrop-blur-sm"
-          onClick={() => setCelebrate(null)}
-        >
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-stage/70 backdrop-blur-sm">
           <div className="bingo-ribbon font-display pop-in rounded-2xl bg-clip-text px-6 text-[16vw] leading-none text-transparent sm:text-[11vw]">
             BINGO!
           </div>
           <div className="font-round pop-in mt-2 text-[7vw] font-black text-white sm:text-6xl">{celebrate.name} さん</div>
           <div className="font-round mt-4 rounded-full bg-white/10 px-4 py-1 text-white/70">
-            {celebrate.order} 人目のビンゴ ・ タップで閉じる
+            {celebrate.order} 人目のビンゴ
           </div>
         </div>
       )}
