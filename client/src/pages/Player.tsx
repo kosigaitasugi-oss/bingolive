@@ -596,7 +596,7 @@ function PlayerGame({
           marks={{ ...marks, "12": "red" }}
           bingoLines={bingoLines}
           onCellTap={handleTap}
-          className="bingo-compact mx-auto w-full max-w-[calc(100dvh-250px)]"
+          className="bingo-compact mx-auto w-full max-w-[calc(100dvh-295px)]"
         />
         <div className="mt-auto"><Chat gameId={gameId} playerId={playerId} /></div>
       </main>
