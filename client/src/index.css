@@ -195,7 +195,7 @@
   .reach-track {
     width: max-content;
     min-width: 100%;
-    animation: reach-scroll 4.8s linear both;
+    animation: reach-scroll 8s linear both;
     white-space: nowrap;
   }
 
