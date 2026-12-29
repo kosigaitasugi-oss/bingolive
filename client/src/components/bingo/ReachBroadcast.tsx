@@ -32,7 +32,7 @@ export function ReachBroadcast({ players, selfId, hidden, className = "top-1/3",
     setMessage(`${names.join("・")} リーチ！`);
     onReach?.(names);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(null), 5000);
+    timer.current = setTimeout(() => setMessage(null), 7200);
   }, [players, selfId]);
 
   useEffect(() => () => {
