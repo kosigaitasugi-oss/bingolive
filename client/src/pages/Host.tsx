@@ -127,6 +127,9 @@ export default function Host() {
           : old
       );
       void stateQ.refetch();
+      // 盤面は先に更新し、参加者の画面に届く時間だけ次の抽選を待つ
+      setHeld(undefined);
+      await new Promise(resolve => setTimeout(resolve, 1000));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "抽選できませんでした");
       setConfirmedRoll(null);
@@ -447,31 +450,7 @@ export default function Host() {
           </section>
         </div>
 
-        {/* リーチの人と待っている番号を、右から左へ流し続ける */}
-        {(() => {
-          const list = state.players.filter(p => p.reachLines.length > 0 && !p.isBingo);
-          if (list.length === 0) return null;
-          return (
-            <section className="font-round overflow-hidden whitespace-nowrap rounded-2xl border border-amber-300/40 bg-amber-300/10 py-2 text-lg font-bold">
-              <style>{"@keyframes reach-marquee { to { transform: translateX(-50%); } }"}</style>
-              {/* 同じ内容を2つ並べて、切れ目なくくり返す */}
-              <div className="flex w-max min-w-[200%]" style={{ animation: `reach-marquee ${Math.max(15, list.length * 5)}s linear infinite` }}>
-                {[0, 1].map(copy => (
-                  <div key={copy} aria-hidden={copy === 1} className="flex min-w-[50%] shrink-0 gap-10 pr-10">
-                    {list.map(p => {
-                      const waiting = (p as { waiting?: number[] }).waiting ?? [];
-                      return (
-                        <span key={p.id} className="shrink-0">
-                          {p.name} リーチ：<span className="text-amber-300">{waiting.length ? waiting.join(",") : "押し待ち"}</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </section>
-          );
-        })()}
+        <ReachTicker list={state.players.filter(p => p.reachLines.length > 0 && !p.isBingo)} />
 
         {/* 抽選とQRコードの下に出た数字 */}
         <section className="rounded-[24px] border border-white/10 bg-white/[0.02] p-3 sm:p-4">
@@ -508,6 +487,47 @@ export default function Host() {
         }}
       />
     </div>
+  );
+}
+
+/** リーチの人の一覧。1行に入りきらないときだけ流す */
+function ReachTicker({ list }: { list: { id: string; name: string }[] }) {
+  const box = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+
+  // 内容や画面の幅が変わるたびに、入りきるかを測り直す
+  useEffect(() => {
+    const measure = () => {
+      if (box.current && content.current) setOverflow(content.current.scrollWidth > box.current.clientWidth);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  });
+
+  if (list.length === 0) return null;
+  return (
+    <section ref={box} className="font-round overflow-hidden whitespace-nowrap rounded-2xl border border-amber-300/40 bg-amber-300/10 py-2 text-lg font-bold">
+      <style>{"@keyframes reach-marquee { to { transform: translateX(-50%); } }"}</style>
+      <div
+        className={cn("flex w-max", overflow && "min-w-[200%]")}
+        style={overflow ? { animation: `reach-marquee ${Math.max(15, list.length * 5)}s linear infinite` } : undefined}
+      >
+        {(overflow ? [0, 1] : [0]).map(copy => (
+          <div key={copy} ref={copy === 0 ? content : undefined} aria-hidden={copy === 1} className="flex w-max shrink-0 gap-10 px-5">
+            {list.map(p => {
+              const waiting = (p as { waiting?: number[] }).waiting ?? [];
+              return (
+                <span key={p.id} className="shrink-0">
+                  {p.name} リーチ：<span className="text-amber-300">{waiting.length ? waiting.join(",") : "押し待ち"}</span>
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
