@@ -469,7 +469,7 @@ function PlayerGame({
     if (reached && !wasReach.current) {
       setReachNotice(true);
       if (reachNoticeTimer.current) clearTimeout(reachNoticeTimer.current);
-      reachNoticeTimer.current = setTimeout(() => setReachNotice(false), 5000);
+      reachNoticeTimer.current = setTimeout(() => setReachNotice(false), 7200);
     }
     wasReach.current = reached;
   }, [reachLines.length, isBingo]);
