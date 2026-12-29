@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { columnOf, normalizeGameCode, MAX_NUMBER } from "@shared/bingo";
 import { Chat } from "@/components/bingo/Chat";
 import confetti from "canvas-confetti";
-import { Copy, Dices, Home as HomeIcon, Mic, MicOff, RotateCcw, Trophy, Users, Volume2, VolumeX } from "lucide-react";
+import { Copy, Dices, Home as HomeIcon, Maximize, Mic, MicOff, RotateCcw, Trophy, Users, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
@@ -72,6 +72,11 @@ export default function Host() {
   const [soundOn, setSoundOn] = useSoundOn();
   // 読み上げのオン / オフ（効果音とは別に切り替える）
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem("bingolive:voice") !== "off");
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) void document.documentElement.requestFullscreen();
+    else toast.error("この端末は全画面表示に対応していません");
+  };
   const toggleVoice = () => {
     localStorage.setItem("bingolive:voice", voiceOn ? "off" : "on");
     if (voiceOn) window.speechSynthesis?.cancel();
@@ -321,6 +326,16 @@ export default function Host() {
           >
             {voiceOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
           </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={toggleFullscreen}
+            aria-label="全画面表示を切り替える"
+            title="全画面表示"
+            className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
+          >
+            <Maximize className="h-4 w-4" />
+          </Button>
           {isHost && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
@@ -431,6 +446,21 @@ export default function Host() {
             </p>
           </section>
         </div>
+
+        {/* リーチの人と待っている番号（1行、はみ出したら横スクロール） */}
+        {state.players.some(p => p.reachLines.length > 0 && !p.isBingo) && (
+          <section className="font-round flex items-center gap-6 overflow-x-auto whitespace-nowrap rounded-2xl border border-amber-300/40 bg-amber-300/10 px-4 py-2 text-lg font-bold">
+            <span className="shrink-0 text-sm text-amber-300">リーチ</span>
+            {state.players.filter(p => p.reachLines.length > 0 && !p.isBingo).map(p => {
+              const waiting = (p as { waiting?: number[] }).waiting ?? [];
+              return (
+                <span key={p.id} className="shrink-0">
+                  {p.name}：<span className="text-amber-300">{waiting.length ? waiting.join(",") : "押し待ち"}</span>
+                </span>
+              );
+            })}
+          </section>
+        )}
 
         {/* 抽選とQRコードの下に出た数字 */}
         <section className="rounded-[24px] border border-white/10 bg-white/[0.02] p-3 sm:p-4">
