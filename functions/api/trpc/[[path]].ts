@@ -91,10 +91,14 @@ async function state(env: Env, gameId: string, hostToken?: string) {
   return {
     gameId, round: g.updatedAt, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
     remaining: MAX_NUMBER - drawn.length,
-    players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, reachLines: c.reachLines, isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
+    players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, reachLines: c.reachLines, waiting: c.lines.length ? [] : [...new Set(c.reachLines.flatMap(line => line.map(i => c.card[i]).filter(n => n !== null && !drawnSet.has(n as number))))], isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
     totalPlayers: p.results.length,
     bingoWinners: winners.map((c, i) => ({ id: c.row.id, name: c.row.name, order: i + 1 })),
   };
+}
+async function system(env: Env, gameId: string, text: string) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, gameId TEXT, name TEXT, text TEXT, createdAt TEXT)").run();
+  await env.DB.prepare("INSERT INTO chats (gameId, name, text, createdAt) VALUES (?1, 'システム', ?2, ?3)").bind(gameId, text, now()).run();
 }
 /** このマスの確定で新しくリーチ・ビンゴになったら、チャットにシステム発言を出す */
 async function announce(env: Env, gameId: string, name: string, card: CardCells, marks: Marks, key: string) {
@@ -107,9 +111,7 @@ async function announce(env: Env, gameId: string, name: string, card: CardCells,
   };
   const before = check(key), after = check();
   const text = !before.bingo && after.bingo ? `${name}さん ビンゴ！` : !after.bingo && !before.reach && after.reach ? `${name}さん リーチ！` : null;
-  if (!text) return;
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, gameId TEXT, name TEXT, text TEXT, createdAt TEXT)").run();
-  await env.DB.prepare("INSERT INTO chats (gameId, name, text, createdAt) VALUES (?1, 'システム', ?2, ?3)").bind(gameId, text, now()).run();
+  if (text) await system(env, gameId, text);
 }
 async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
   // create は入力なしで呼ばれるため、ゲームコードの検証は各既存ゲーム手続きで行う。
@@ -161,7 +163,7 @@ async function dispatch(proc: string, input: any, env: Env): Promise<unknown> {
     case "join": {
       const name = requiredString(input?.name, "名前を入力してください"); const theme = requiredString(input?.theme, "カードデザインが不正です");
       const gameId = requireGameId(); if (name.length > 30) throw new ApiError("名前は30文字までです"); if (!isCardThemeId(theme)) throw new ApiError("カードデザインが不正です"); await game(env, gameId) || (() => { throw new ApiError("ゲームが見つかりません", "NOT_FOUND", 404); })();
-      const playerId = randomId(21), created = now(); await env.DB.prepare("INSERT INTO players (id, gameId, name, theme, card, marks, lastSeenAt, createdAt, updatedAt) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)").bind(playerId, gameId, name, theme, JSON.stringify(generateCard()), "{}", created).run(); return { playerId, state: await state(env, gameId) };
+      const playerId = randomId(21), created = now(); await env.DB.prepare("INSERT INTO players (id, gameId, name, theme, card, marks, lastSeenAt, createdAt, updatedAt) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)").bind(playerId, gameId, name, theme, JSON.stringify(generateCard()), "{}", created).run(); await system(env, gameId, `${name}さんが入室しました`); return { playerId, state: await state(env, gameId) };
     }
     case "me": { const p = await player(env, id, requiredString(input?.playerId, "参加情報が見つかりません")); return { id: p.id, name: p.name, theme: p.theme, card: parseJson(p.card, []), marks: parseJson(p.marks, {}) }; }
     case "setMark": {
