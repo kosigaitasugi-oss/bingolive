@@ -381,7 +381,11 @@ function PlayerGame({
   const prevRound = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!round) return;
-    if (prevRound.current && prevRound.current !== round) meQ.refetch();
+    if (prevRound.current && prevRound.current !== round) {
+      // 前のゲームで押したマスを消してから、新しいカードを読み込む
+      setMarks({});
+      meQ.refetch();
+    }
     prevRound.current = round;
   }, [round]);
 
