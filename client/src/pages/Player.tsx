@@ -574,7 +574,7 @@ function PlayerGame({
       )}
 
       {/* ほかの参加者のリーチ */}
-      <ReachBroadcast players={stateQ.data.players} selfId={playerId} hidden={bingoNotice} className="top-1/2" />
+      <ReachBroadcast players={stateQ.data.players} selfId={playerId} hidden={bingoNotice} className="top-1/2" seconds={3.5} />
 
       <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-2 px-3 py-2">
         <div className="font-round flex items-center gap-3">
