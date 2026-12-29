@@ -30,6 +30,15 @@ const POLL_MS = 1500;
 /** ドラムロール (drumroll.mp3) の長さに合わせた抽選演出時間 */
 const ROLL_MS = 4500;
 
+/** ブラウザの読み上げ機能で日本語を読む（非対応の端末では何もしない） */
+function speak(text: string) {
+  if (!("speechSynthesis" in window)) return;
+  const voice = new SpeechSynthesisUtterance(text);
+  voice.lang = "ja-JP";
+  voice.rate = 0.95;
+  window.speechSynthesis.speak(voice);
+}
+
 export default function Host() {
   const params = useParams<{ gameId: string }>();
   const gameId = normalizeGameCode(params.gameId ?? "");
@@ -97,6 +106,8 @@ export default function Host() {
     setRollDisplay(n);
     setConfirmedRoll(n);
     playSfx("reveal");
+    // 効果音と重ならないように少し待つ
+    if (soundOn) setTimeout(() => speak(`${n}番`), 700);
 
     try {
       const saved = await draw.mutateAsync({ gameId, hostToken, number: n });
@@ -122,7 +133,7 @@ export default function Host() {
       setCommitting(false);
       setHeld(undefined);
     }
-  }, [draw, gameId, hostToken, stateQ, utils]);
+  }, [draw, gameId, hostToken, stateQ, utils, soundOn]);
 
   const handleDraw = useCallback(async () => {
     if (!hostToken || rollingRef.current || committingRef.current || !state) return;
@@ -197,6 +208,7 @@ export default function Host() {
     setCelebrate(last);
     fireConfetti();
     playSfx("levelup");
+    if (soundOn) setTimeout(() => speak(`${last.name}さん、ビンゴです`), 1500);
     if (celebrateTimer.current) clearTimeout(celebrateTimer.current);
     celebrateTimer.current = setTimeout(() => setCelebrate(null), 5000);
   }, [state]);
@@ -441,7 +453,9 @@ export default function Host() {
         players={state.players}
         hidden={!!celebrate}
         onReach={() => {
-          if (soundOn) new Audio("/reach.mp3").play().catch(() => {});
+          if (!soundOn) return;
+          new Audio("/reach.mp3").play().catch(() => {});
+          setTimeout(() => speak("リーチです"), 1200);
         }}
       />
     </div>
