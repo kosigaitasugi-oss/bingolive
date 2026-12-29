@@ -14,9 +14,9 @@ const SRCS: Record<SfxName, string> = {
 };
 
 const VOLUMES: Record<SfxName, number> = {
-  drumroll: 0.85,
-  reveal: 1,
-  levelup: 0.9,
+  drumroll: 0.5,
+  reveal: 0.35,
+  levelup: 0.4,
 };
 
 const SOUND_KEY = "bingolive:sound";
