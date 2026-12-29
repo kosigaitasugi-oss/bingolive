@@ -447,20 +447,31 @@ export default function Host() {
           </section>
         </div>
 
-        {/* リーチの人と待っている番号（1行、はみ出したら横スクロール） */}
-        {state.players.some(p => p.reachLines.length > 0 && !p.isBingo) && (
-          <section className="font-round flex items-center gap-6 overflow-x-auto whitespace-nowrap rounded-2xl border border-amber-300/40 bg-amber-300/10 px-4 py-2 text-lg font-bold">
-            <span className="shrink-0 text-sm text-amber-300">リーチ</span>
-            {state.players.filter(p => p.reachLines.length > 0 && !p.isBingo).map(p => {
-              const waiting = (p as { waiting?: number[] }).waiting ?? [];
-              return (
-                <span key={p.id} className="shrink-0">
-                  {p.name}：<span className="text-amber-300">{waiting.length ? waiting.join(",") : "押し待ち"}</span>
-                </span>
-              );
-            })}
-          </section>
-        )}
+        {/* リーチの人と待っている番号を、右から左へ流し続ける */}
+        {(() => {
+          const list = state.players.filter(p => p.reachLines.length > 0 && !p.isBingo);
+          if (list.length === 0) return null;
+          return (
+            <section className="font-round overflow-hidden whitespace-nowrap rounded-2xl border border-amber-300/40 bg-amber-300/10 py-2 text-lg font-bold">
+              <style>{"@keyframes reach-marquee { to { transform: translateX(-50%); } }"}</style>
+              {/* 同じ内容を2つ並べて、切れ目なくくり返す */}
+              <div className="flex w-max min-w-[200%]" style={{ animation: `reach-marquee ${Math.max(15, list.length * 5)}s linear infinite` }}>
+                {[0, 1].map(copy => (
+                  <div key={copy} aria-hidden={copy === 1} className="flex min-w-[50%] shrink-0 gap-10 pr-10">
+                    {list.map(p => {
+                      const waiting = (p as { waiting?: number[] }).waiting ?? [];
+                      return (
+                        <span key={p.id} className="shrink-0">
+                          {p.name} リーチ：<span className="text-amber-300">{waiting.length ? waiting.join(",") : "押し待ち"}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* 抽選とQRコードの下に出た数字 */}
         <section className="rounded-[24px] border border-white/10 bg-white/[0.02] p-3 sm:p-4">
