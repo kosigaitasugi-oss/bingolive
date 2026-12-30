@@ -15,3 +15,5 @@
 .reach-card { outline: 4px solid #fcd34d; animation: reach-glow .7s ease-in-out infinite alternate; }
 @keyframes reach-glow { from { box-shadow: 0 0 4px #fcd34d; } to { box-shadow: 0 0 22px 6px #fcd34d; } }
 @media (prefers-reduced-motion: reduce) { .reach-banner, .reach-card { animation: none; } }
+/* 自分がリーチの間は画面全体の背景を変える */
+.reach-screen { background: linear-gradient(180deg, #7a3b00 0%, #4a0d2e 100%) !important; }
