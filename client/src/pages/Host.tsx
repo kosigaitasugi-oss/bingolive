@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { COLUMN_COLORS, getHostToken, saveHostToken } from "@/lib/bingo-storage";
+import { sendSignal, useSignal } from "@/lib/signal";
 import { speak } from "@/lib/speech";
 import { playSfx, preloadSfx, stopSfx, useSoundOn } from "@/lib/sfx";
 import { trpc } from "@/lib/trpc";
@@ -27,7 +28,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
 
-const POLL_MS = 700;
+/** 合図が使えないときの確認間隔 */
+const POLL_MS = 1500;
+/** 合図が使えるときの予備の確認間隔 */
+const BACKUP_MS = 10_000;
 /** ドラムロール (drumroll.mp3) の長さに合わせた抽選演出時間 */
 const ROLL_MS = 4500;
 
@@ -36,10 +40,11 @@ export default function Host() {
   const gameId = normalizeGameCode(params.gameId ?? "");
   const [hostToken] = useState(() => getHostToken(gameId));
 
+  const live = useSignal(gameId, () => void stateQ.refetch());
   const stateQ = trpc.bingo.state.useQuery(
     { gameId, hostToken: hostToken ?? undefined },
     {
-      refetchInterval: POLL_MS,
+      refetchInterval: live ? BACKUP_MS : POLL_MS,
       retry: (count, err) => (err as { data?: { code?: string } })?.data?.code === "NOT_FOUND" ? false : count < 3,
     }
   );
@@ -126,6 +131,7 @@ export default function Host() {
           ? { ...old, drawnNumbers: [...old.drawnNumbers, number], remaining: old.remaining - 1 }
           : old
       );
+      sendSignal(gameId);
       void stateQ.refetch();
       // 盤面は先に更新し、参加者の画面に届く時間だけ次の抽選を待つ
       setHeld(undefined);
@@ -223,6 +229,7 @@ export default function Host() {
   const reset = trpc.bingo.reset.useMutation({
     onSuccess: ({ gameId: resetId, hostToken: resetToken }) => {
       saveHostToken(resetId, resetToken);
+      sendSignal(resetId);
       toast.success("新しいゲームを開始しました");
       // コードは変わらないため、URL遷移ではなく最新状態を再取得する。
       stateQ.refetch();
