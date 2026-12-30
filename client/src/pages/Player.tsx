@@ -551,7 +551,15 @@ function PlayerGame({
   const iHaveIt = latest !== null && card.includes(latest);
 
   return (
-    <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-stage text-white">
+    <div className={cn("relative flex h-[100dvh] flex-col overflow-hidden bg-stage text-white", iAmReach && "reach-screen")}>
+      {/* この番号が来たらビンゴになるマスを水色で囲む（マスの順番で指定） */}
+      {iAmReach && (
+        <style>{[...new Set(reachLines.flat())]
+          .filter(i => card[i] !== null && !drawnSet.has(card[i] as number))
+          .map(i => `.bingo-compact button:nth-of-type(${i + 1}) { outline: 4px solid #00e5ff; outline-offset: -2px; box-shadow: 0 0 14px 3px #00e5ff; }
+.bingo-compact button:nth-of-type(${i + 1})::after { content: "待ち"; position: absolute; bottom: 1px; font-size: 10px; font-weight: 900; color: #00e5ff; }`)
+          .join("\n")}</style>
+      )}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
