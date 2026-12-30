@@ -1,40 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 const STAMPS = ["おめでとう", "惜しい！", "負けました", "やばい", "当たれ！", "ドキドキ", "あと少し！", "ナイス！", "次こそ！", "ありがとう"];
 
 type Message = { id: number; name: string; text: string };
 
-export function Chat({ gameId, playerId, hostToken }: { gameId: string; playerId?: string; hostToken?: string }) {
-  const [messages, setMessages] = useState<Message[]>([]);
+type Props = { gameId: string; playerId?: string; data: unknown; onSent?: () => void };
+
+export function Chat({ gameId, playerId, data, onSent }: Props) {
+  // メッセージはゲーム状態の取得結果に含まれている
+  const messages = (data as { chats?: Message[] } | undefined)?.chats ?? [];
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [open, setOpen] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/chat?gameId=${gameId}`);
-      if (res.ok) setMessages(await res.json());
-    } catch {
-      // 次の更新で再取得する
-    }
-  }, [gameId]);
-
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 2000);
-    return () => clearInterval(t);
-  }, [load]);
 
   const send = async (stamp?: string) => {
     const body = stamp ?? text;
     if (!body.trim() || sending) return;
     setSending(true);
     try {
-      const res = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ gameId, playerId, hostToken, text: body }) });
+      const res = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ gameId, playerId, text: body }) });
       if (!res.ok) throw new Error();
       if (!stamp) setText(""); // 書きかけの文は残す
-      await load();
+      onSent?.();
     } catch {
       toast.error("送信できませんでした。もう一度送ってください");
     } finally {
