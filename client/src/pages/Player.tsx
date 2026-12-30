@@ -443,7 +443,7 @@ function PlayerGame({
     const cur = latest;
     if (prevLatest.current !== undefined && cur !== null && cur !== prevLatest.current) {
       if (card.includes(cur)) {
-        toast.success(`アタリ！ ${columnOf(cur)}-${cur} があなたのカードに`, { duration: 4000 });
+        toast.success(`アタリ！ ${cur} があなたのカードに`, { duration: 4000 });
         vibrate();
       }
     }
