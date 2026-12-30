@@ -79,6 +79,7 @@ async function state(env: Env, gameId: string, hostToken?: string) {
   ]);
   if (!g) throw new ApiError("ゲームが見つかりません", "NOT_FOUND", 404);
   const drawn = d.results.map((r: Row) => Number(r.number));
+  const drawnSet = new Set(drawn);
   const computed = p.results.map((row: Row) => {
     const card = parseJson<CardCells>(row.card, []);
     // 参加者が押して確定した番号だけを数える
