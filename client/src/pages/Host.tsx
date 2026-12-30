@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
 
-const POLL_MS = 1500;
+const POLL_MS = 700;
 /** ドラムロール (drumroll.mp3) の長さに合わせた抽選演出時間 */
 const ROLL_MS = 4500;
 
@@ -459,7 +459,7 @@ export default function Host() {
         </section>
         {/* スクロールしなくても見えるように画面下に固定 */}
         <div className="sticky bottom-0 z-30 rounded-2xl border border-white/10 bg-stage/95 p-3">
-          <Chat gameId={gameId} hostToken={hostToken ?? undefined} />
+          <Chat gameId={gameId} data={stateQ.data} />
         </div>
       </main>
 
