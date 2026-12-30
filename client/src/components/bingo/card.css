@@ -10,3 +10,8 @@
 .bingo-compact button:not(:disabled) { background: #ffe600 !important; border-color: #ffe600 !important; }
 .bingo-compact button:not(:disabled),
 .bingo-compact button:not(:disabled) * { color: #111 !important; text-shadow: none !important; }
+/* 自分がリーチの間：バナーとカードの枠を光らせる */
+.reach-banner { animation: reach-glow .7s ease-in-out infinite alternate; }
+.reach-card { outline: 4px solid #fcd34d; animation: reach-glow .7s ease-in-out infinite alternate; }
+@keyframes reach-glow { from { box-shadow: 0 0 4px #fcd34d; } to { box-shadow: 0 0 22px 6px #fcd34d; } }
+@media (prefers-reduced-motion: reduce) { .reach-banner, .reach-card { animation: none; } }
