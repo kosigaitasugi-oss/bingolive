@@ -13,15 +13,6 @@ function NumberBoardImpl({ drawn, latest, className }: NumberBoardProps) {
   return (
     <div className={cn("select-none", className)}>
       <div className="grid grid-cols-15 gap-1 sm:gap-1.5">
-        {COLUMN_LETTERS.map(letter => (
-          <div
-            key={letter}
-            className="font-display rounded-md py-1 text-center text-xs sm:text-base"
-            style={{ background: COLUMN_COLORS[letter], color: letter === "N" ? "#0b1020" : "#0b1020" }}
-          >
-            {letter}
-          </div>
-        ))}
         {Array.from({ length: 75 }, (_, i) => {
           const n = i + 1;
           const letter = COLUMN_LETTERS[Math.floor(i / 15)];
