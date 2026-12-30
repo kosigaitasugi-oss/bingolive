@@ -25,7 +25,7 @@ export function useSignal(gameId: string, onChange: () => void) {
       timer = setTimeout(() => {
         timer = null;
         callback.current();
-      }, 250);
+      }, 60);
     });
     source.onerror = () => setConnected(false);
     return () => {
