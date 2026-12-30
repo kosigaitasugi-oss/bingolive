@@ -18,13 +18,17 @@ import {
 } from "@shared/bingo";
 import { Chat } from "@/components/bingo/Chat";
 import "@/components/bingo/card.css";
+import { sendSignal, useSignal } from "@/lib/signal";
 import confetti from "canvas-confetti";
 import { Check, Loader2, PartyPopper, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useParams } from "wouter";
 
-const POLL_MS = 700;
+/** 合図が使えないときの確認間隔 */
+const POLL_MS = 1500;
+/** 合図が使えるときの予備の確認間隔 */
+const BACKUP_MS = 10_000;
 const TOUCH_MS = 25_000;
 
 export default function Player() {
@@ -67,6 +71,7 @@ export default function Player() {
       gameId={gameId}
       onJoined={id => {
         savePlayerId(gameId, id);
+        sendSignal(gameId);
         setPlayerId(id);
       }}
       onUnavailable={() => setUnavailable(true)}
@@ -369,9 +374,10 @@ function PlayerGame({
     { gameId, playerId },
     { staleTime: Infinity, refetchOnWindowFocus: false, retry: (count, err) => (isNotFound(err) ? false : count < 3) }
   );
+  const live = useSignal(gameId, () => void stateQ.refetch());
   const stateQ = trpc.bingo.state.useQuery(
     { gameId },
-    { refetchInterval: POLL_MS, retry: (count, err) => (isNotFound(err) ? false : count < 3) }
+    { refetchInterval: live ? BACKUP_MS : POLL_MS, retry: (count, err) => (isNotFound(err) ? false : count < 3) }
   );
   const touch = trpc.bingo.touch.useMutation();
   const setMark = trpc.bingo.setMark.useMutation();
@@ -488,6 +494,7 @@ function PlayerGame({
     setMark.mutate(
       { gameId, playerId, index },
       {
+        onSuccess: () => sendSignal(gameId),
         onError: () => {
           setMarks(m => {
             const copy = { ...m };
@@ -609,7 +616,7 @@ function PlayerGame({
           onCellTap={handleTap}
           className={cn("bingo-compact mx-auto w-full", iAmReach ? "reach-card max-w-[calc(100dvh-300px)]" : "max-w-[calc(100dvh-250px)]")}
         />
-        <div className="mt-auto"><Chat gameId={gameId} playerId={playerId} data={stateQ.data} onSent={() => stateQ.refetch()} /></div>
+        <div className="mt-auto"><Chat gameId={gameId} playerId={playerId} data={stateQ.data} onSent={() => { sendSignal(gameId); void stateQ.refetch(); }} /></div>
       </main>
 
     </div>
