@@ -68,18 +68,17 @@ async function player(env: Env, gameId: string, playerId: string) {
   return row;
 }
 async function state(env: Env, gameId: string, hostToken?: string) {
-  const g = await game(env, gameId);
-  if (!g) throw new ApiError("ゲームが見つかりません", "NOT_FOUND", 404);
-  const [d, p] = await Promise.all([
+  const cutoff = new Date(Date.now() - 8000).toISOString();
+  const empty = () => ({ results: [] as Row[] });
+  const [g, d, p, chats, w] = await Promise.all([
+    game(env, gameId),
     env.DB.prepare("SELECT number FROM draws WHERE gameId = ?1 ORDER BY id").bind(gameId).all<Row>(),
     env.DB.prepare("SELECT * FROM players WHERE gameId = ?1 ORDER BY createdAt").bind(gameId).all<Row>(),
+    env.DB.prepare("SELECT id, name, text, createdAt FROM chats WHERE gameId = ?1 AND createdAt >= ?2 ORDER BY id DESC LIMIT 30").bind(gameId, cutoff).all<Row>().catch(empty),
+    env.DB.prepare("SELECT playerId, at FROM wins WHERE gameId = ?1").bind(gameId).all<Row>().catch(empty),
   ]);
+  if (!g) throw new ApiError("ゲームが見つかりません", "NOT_FOUND", 404);
   const drawn = d.results.map((r: Row) => Number(r.number));
-  // チャット（直近8秒）も一緒に返して、アクセス回数を減らす
-  const cutoff = new Date(Date.now() - 8000).toISOString();
-  const chats = await env.DB.prepare("SELECT id, name, text FROM chats WHERE gameId = ?1 AND createdAt >= ?2 ORDER BY id DESC LIMIT 30")
-    .bind(gameId, cutoff > String(g.updatedAt) ? cutoff : g.updatedAt).all<Row>().catch(() => ({ results: [] as Row[] }));
-  const drawnSet = new Set(drawn);
   const computed = p.results.map((row: Row) => {
     const card = parseJson<CardCells>(row.card, []);
     // 参加者が押して確定した番号だけを数える
@@ -90,13 +89,12 @@ async function state(env: Env, gameId: string, hostToken?: string) {
     return { row, card, lines, reachLines };
   });
   // 順位は、押してビンゴになった時刻が早い順（表がまだない場合は空）
-  const w = await env.DB.prepare("SELECT playerId, at FROM wins WHERE gameId = ?1").bind(gameId).all<Row>().catch(() => ({ results: [] as Row[] }));
   const wonAt = new Map<string, string>(w.results.map((r: Row) => [String(r.playerId), String(r.at)]));
   const at = (c: { row: Row }) => wonAt.get(String(c.row.id)) ?? "9999";
   const winners = computed.filter(c => c.lines.length).sort((a, b) => at(a).localeCompare(at(b)));
   const orders = new Map(winners.map((c, i) => [String(c.row.id), i + 1]));
   return {
-    chats: chats.results.reverse(), gameId, round: g.updatedAt, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
+    chats: chats.results.filter((c: Row) => String(c.createdAt) >= String(g.updatedAt)).reverse(), gameId, round: g.updatedAt, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
     remaining: MAX_NUMBER - drawn.length,
     players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, reachLines: c.reachLines, waiting: c.lines.length ? [] : [...new Set(c.reachLines.flatMap(line => line.map(i => c.card[i]).filter(n => n !== null && !drawnSet.has(n as number))))], isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
     totalPlayers: p.results.length,
