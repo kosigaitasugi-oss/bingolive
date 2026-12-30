@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 const STAMPS = ["おめでとう", "惜しい！", "負けました", "やばい", "当たれ！", "ドキドキ", "あと少し！", "ナイス！", "次こそ！", "ありがとう"];
@@ -9,7 +9,17 @@ type Props = { gameId: string; playerId?: string; data: unknown; onSent?: () => 
 
 export function Chat({ gameId, playerId, data, onSent }: Props) {
   // メッセージはゲーム状態の取得結果に含まれている
-  const messages = (data as { chats?: Message[] } | undefined)?.chats ?? [];
+  const received = (data as { chats?: Message[] } | undefined)?.chats ?? [];
+  const seen = useRef(new Map<number, number>());
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick(n => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  received.forEach(m => {
+    if (!seen.current.has(m.id)) seen.current.set(m.id, Date.now());
+  });
+  const messages = received.filter(m => Date.now() - seen.current.get(m.id)! < 8000);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [open, setOpen] = useState(false);
