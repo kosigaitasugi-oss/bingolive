@@ -609,7 +609,7 @@ function PlayerGame({
           onCellTap={handleTap}
           className={cn("bingo-compact mx-auto w-full", iAmReach ? "reach-card max-w-[calc(100dvh-300px)]" : "max-w-[calc(100dvh-250px)]")}
         />
-        <div className="mt-auto"><Chat gameId={gameId} playerId={playerId} /></div>
+        <div className="mt-auto"><Chat gameId={gameId} playerId={playerId} data={stateQ.data} onSent={() => stateQ.refetch()} /></div>
       </main>
 
     </div>
