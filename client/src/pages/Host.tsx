@@ -1,3 +1,4 @@
+import { BgmButton } from "@/components/bingo/BgmButton";
 import { Brand } from "@/components/bingo/Brand";
 import { NumberBoard } from "@/components/bingo/NumberBoard";
 import { QrTicket } from "@/components/bingo/QrTicket";
@@ -346,6 +347,7 @@ export default function Host() {
           >
             <Maximize className="h-4 w-4" />
           </Button>
+          <BgmButton ducked={rolling || committing} />
           {isHost && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
