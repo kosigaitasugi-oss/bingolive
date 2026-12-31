@@ -459,7 +459,7 @@ export default function Host() {
           </section>
         </div>
 
-        <ReachTicker list={state.players.filter(p => p.reachLines.length > 0 && !p.isBingo)} />
+        <ReachTicker drawn={drawnSet} list={state.players.filter(p => p.reachLines.length > 0 && !p.isBingo)} />
 
         {/* 抽選とQRコードの下に出た数字 */}
         <section className="rounded-[24px] border border-white/10 bg-white/[0.02] p-3 sm:p-4">
@@ -500,7 +500,7 @@ export default function Host() {
 }
 
 /** リーチの人の一覧。1行に入りきらないときだけ流す */
-function ReachTicker({ list }: { list: { id: string; name: string }[] }) {
+function ReachTicker({ list, drawn }: { list: { id: string; name: string }[]; drawn: ReadonlySet<number> }) {
   const box = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
@@ -529,7 +529,7 @@ function ReachTicker({ list }: { list: { id: string; name: string }[] }) {
               const waiting = (p as { waiting?: number[] }).waiting ?? [];
               return (
                 <span key={p.id} className="shrink-0">
-                  {p.name} リーチ：<span className="text-amber-300">{waiting.length ? waiting.join(",") : "押し待ち"}</span>
+                  {p.name} リーチ：<span className="text-amber-300">{waiting.some(n => drawn.has(n)) ? "押し待ち" : waiting.join(",")}</span>
                 </span>
               );
             })}
