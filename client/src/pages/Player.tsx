@@ -545,7 +545,7 @@ function PlayerGame({
 
   const iAmReach = reachLines.length > 0 && !isBingo;
   // リーチの列で、まだ出ていない番号
-  const waiting = [...new Set(reachLines.flatMap(line => line.map(i => card[i]).filter((n): n is number => n !== null && !drawnSet.has(n))))];
+  const waiting = [...new Set(reachLines.flatMap(line => line.map(i => card[i]).filter((n): n is number => n !== null && !confirmed.has(n))))];
   const theme = CARD_THEMES.find(t => t.id === meQ.data.theme) ?? CARD_THEMES[0];
   const letter = latest ? columnOf(latest) : null;
   const iHaveIt = latest !== null && card.includes(latest);
@@ -610,7 +610,7 @@ function PlayerGame({
         {iAmReach && (
           <div role="status" className="reach-banner font-round rounded-2xl bg-amber-300 px-3 py-1.5 text-center font-black text-stage">
             <span className="text-xl">🔥 リーチ中！</span>
-            <span className="ml-2 text-sm">{waiting.length ? `${waiting.join("・")} を待っています` : "「押す」を忘れずに！"}</span>
+            <span className="ml-2 text-sm">{waiting.some(n => drawnSet.has(n)) ? "押し待ち" : `${waiting.join("・")} を待っています`}</span>
           </div>
         )}
 
