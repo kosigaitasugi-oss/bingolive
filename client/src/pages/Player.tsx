@@ -450,7 +450,7 @@ function PlayerGame({
     if (prevLatest.current !== undefined && cur !== null && cur !== prevLatest.current) {
       if (card.includes(cur)) {
         toast.success(`アタリ！ ${cur} があなたのカードに`, { duration: 4000 });
-        vibrate();
+        if (!isBingo) vibrate(); // ビンゴした人は震わせない
       }
     }
     prevLatest.current = cur;
