@@ -18,16 +18,16 @@ export function BgmButton({ ducked }: { ducked: boolean }) {
     last.current = i;
     a.src = TRACKS[i];
     a.onended = playNext;
-    a.volume = ducked ? 0.08 : 0.25;
+    a.volume = ducked ? 0.1 : 0.25;
     a.play().catch(() => {
       setOn(false);
       toast.error("BGMを再生できませんでした");
     });
   };
 
-  // 抽選中は音量を下げる
+  // 番号の読み上げ中は音量を下げる
   useEffect(() => {
-    if (audio.current) audio.current.volume = ducked ? 0.08 : 0.25;
+    if (audio.current) audio.current.volume = ducked ? 0.1 : 0.25;
   }, [ducked]);
 
   // 画面を離れたら止める
