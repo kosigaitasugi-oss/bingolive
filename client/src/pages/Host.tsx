@@ -347,7 +347,7 @@ export default function Host() {
           >
             <Maximize className="h-4 w-4" />
           </Button>
-          <BgmButton ducked={rolling || committing} />
+          <BgmButton ducked={committing} />
           {isHost && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
