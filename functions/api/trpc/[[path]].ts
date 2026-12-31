@@ -87,7 +87,7 @@ async function state(env: Env, gameId: string, hostToken?: string) {
     const confirmed = new Set(card.filter((n, i): n is Exclude<typeof n, null> => n !== null && !!marks[String(i)] && drawnSet.has(n)));
     const lines = card.length === 25 ? findBingoLines(card, confirmed) : [];
     const reachLines = card.length === 25 ? findReachLines(card, confirmed) : [];
-    return { row, card, lines, reachLines };
+    return { row, card, lines, reachLines, confirmed };
   });
   // 順位は、押してビンゴになった時刻が早い順（表がまだない場合は空）
   const wonAt = new Map<string, string>(w.results.map((r: Row) => [String(r.playerId), String(r.at)]));
@@ -97,7 +97,7 @@ async function state(env: Env, gameId: string, hostToken?: string) {
   return {
     chats: chats.results.filter((c: Row) => String(c.createdAt) >= String(g.updatedAt)).reverse(), gameId, round: g.updatedAt, createdAt: g.createdAt, isHost: !!hostToken && hostToken === g.hostToken, drawnNumbers: drawn,
     remaining: MAX_NUMBER - drawn.length,
-    players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, reachLines: c.reachLines, waiting: c.lines.length ? [] : [...new Set(c.reachLines.flatMap(line => line.map(i => c.card[i]).filter(n => n !== null && !drawnSet.has(n as number))))], isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
+    players: computed.map(c => ({ id: c.row.id, name: c.row.name, theme: c.row.theme, bingoLines: c.lines, reachLines: c.reachLines, waiting: c.lines.length ? [] : [...new Set(c.reachLines.flatMap(line => line.map(i => c.card[i]).filter(n => n !== null && !c.confirmed.has(n as any))))], isBingo: c.lines.length > 0, bingoOrder: orders.get(String(c.row.id)) ?? null, online: Date.now() - Date.parse(String(c.row.lastSeenAt)) < ONLINE_WINDOW_MS })),
     totalPlayers: p.results.length,
     bingoWinners: winners.map((c, i) => ({ id: c.row.id, name: c.row.name, order: i + 1 })),
   };
