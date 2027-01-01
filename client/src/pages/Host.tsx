@@ -381,19 +381,19 @@ export default function Host() {
       </header>
 
       <main className="relative z-10 flex flex-1 flex-col gap-4 px-4 pb-4 sm:px-6">
-        <div className="grid flex-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)_280px]">
+        <div className="grid flex-1 grid-cols-[26%_minmax(0,1fr)_24%] gap-1.5 sm:gap-4">
           {/* QRコードを左、抽選を右 */}
-          <aside className="order-2 flex flex-col gap-4 lg:contents">
-            <div className="mx-auto w-full max-w-sm lg:order-1">
+          <aside className="contents">
+            <div className="order-1 mx-auto w-full min-w-0 max-w-sm">
               <QrTicket url={joinUrl} code={gameId} />
               <p className="mt-2 text-center text-xs text-white/45">
                 参加者 {state.totalPlayers} 人 ・ いま接続中 {onlineCount} 人
               </p>
             </div>
-            <div className="flex-1 rounded-[28px] border border-white/10 bg-white/[0.03] p-4 lg:order-3">
-              <div className="mb-3 flex items-center gap-2">
+            <div className="order-3 min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] p-1.5 sm:rounded-[28px] sm:p-4">
+              <div className="mb-3 flex flex-wrap items-center gap-1 sm:gap-2">
                 <Trophy className="h-5 w-5 text-amber-300" />
-                <h2 className="font-round text-lg font-bold">ビンゴした人</h2>
+                <h2 className="font-round text-xs font-bold sm:text-lg">ビンゴした人</h2>
                 <span className="font-display ml-auto text-2xl text-amber-300">{state.bingoWinners.length}</span>
               </div>
               {state.bingoWinners.length === 0 ? (
@@ -401,10 +401,10 @@ export default function Host() {
               ) : (
                 <ol className="flex max-h-[28vh] flex-col gap-2 overflow-y-auto lg:max-h-[30vh]">
                   {[...state.bingoWinners].reverse().map(w => (
-                    <li key={w.id} className={cn("pop-in font-round flex items-center gap-3 rounded-2xl px-4 py-3 text-xl font-black", w.order === 1 ? "bg-amber-300 text-stage" : "bg-magenta/15 text-white")}>
+                    <li key={w.id} className={cn("pop-in font-round flex items-center gap-1 rounded-xl px-1.5 py-1 text-xs font-black sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3 sm:text-xl", w.order === 1 ? "bg-amber-300 text-stage" : "bg-magenta/15 text-white")}>
                       <span className={cn("font-display text-lg", w.order === 1 ? "text-stage" : "text-amber-300")}>{w.order === 1 ? "1st" : `${w.order}位`}</span>
                       <span className="truncate">{w.name}</span>
-                      <span className="ml-auto text-sm font-bold opacity-60">BINGO!</span>
+                      <span className="ml-auto hidden text-sm font-bold opacity-60 xl:inline">BINGO!</span>
                     </li>
                   ))}
                 </ol>
@@ -413,7 +413,7 @@ export default function Host() {
           </aside>
 
           {/* 抽選番号 */}
-          <section className="order-1 flex flex-col items-center justify-center rounded-[28px] border border-white/10 bg-white/[0.03] p-5 sm:p-8 lg:order-2">
+          <section className="order-2 flex min-w-0 flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] p-1.5 text-center sm:rounded-[28px] sm:p-6">
             <p className="font-round text-sm font-bold tracking-[0.4em] text-white/50">
               {latest === null ? "まだ抽選していません" : "でた番号"}
             </p>
@@ -424,13 +424,13 @@ export default function Host() {
             >
               {displayNumber ? (
                 <span
-                  className="font-display tabular-nums text-[30vw] leading-none sm:text-[20vw] lg:text-[min(16vw,36vh)]"
+                  className="font-display tabular-nums text-[min(22vw,36vh)] leading-none"
                   style={{ color: spinning ? "#ffffff" : ballColor, textShadow: spinning ? undefined : `0 0 60px ${ballColor}55` }}
                 >
                   {displayNumber}
                 </span>
               ) : (
-                <span className="font-display text-[28vw] leading-none text-white/15 sm:text-[18vw] lg:text-[15vw]">—</span>
+                <span className="font-display text-[min(18vw,30vh)] leading-none text-white/15">—</span>
               )}
             </div>
             {isHost ? (
@@ -440,14 +440,14 @@ export default function Host() {
                 disabled={committing || (state.remaining <= 0 && !rolling)}
                 aria-label={rolling ? "抽選を止めて確定" : committing ? "番号を確定中" : "抽選する"}
                 className={cn(
-                  "font-round group mt-6 flex h-24 w-full max-w-xl items-center justify-center gap-3 rounded-3xl text-3xl font-black text-white transition-all",
+                  "font-round group mt-3 flex min-h-14 w-full max-w-xl flex-wrap items-center justify-center gap-1 rounded-2xl px-1 text-sm sm:mt-6 sm:h-24 sm:gap-3 sm:rounded-3xl sm:text-2xl xl:text-3xl font-black text-white transition-all",
                   "bg-magenta shadow-[0_16px_50px_-10px_rgba(255,46,147,0.9)] hover:brightness-110",
                   "disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none",
                   rolling && "scale-95 cursor-pointer",
                   committing && "cursor-wait opacity-80"
                 )}
               >
-                <Dices className={cn("h-9 w-9", rolling && "animate-spin")} />
+                <Dices className={cn("h-5 w-5 sm:h-9 sm:w-9", rolling && "animate-spin")} />
                 {state.remaining <= 0 && !rolling && !committing ? "全番号 抽選済み" : rolling ? "抽選中…（タップで確定）" : committing ? "保存中…" : "抽選する"}
               </button>
             ) : (
