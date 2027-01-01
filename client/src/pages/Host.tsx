@@ -390,7 +390,7 @@ export default function Host() {
                 参加者 {state.totalPlayers} 人 ・ いま接続中 {onlineCount} 人
               </p>
             </div>
-            <div className="order-3 min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] p-1.5 sm:rounded-[28px] sm:p-4">
+            <div className="order-3 flex w-full min-w-0 flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-1.5 sm:rounded-[28px] sm:p-4">
               <div className="mb-3 flex flex-wrap items-center gap-1 sm:gap-2">
                 <Trophy className="h-5 w-5 text-amber-300" />
                 <h2 className="font-round text-xs font-bold sm:text-lg">ビンゴした人</h2>
@@ -399,15 +399,16 @@ export default function Host() {
               {state.bingoWinners.length === 0 ? (
                 <p className="py-6 text-center text-sm text-white/40">まだビンゴはいません。抽選を進めよう！</p>
               ) : (
-                <ol className="flex max-h-[28vh] flex-col gap-2 overflow-y-auto lg:max-h-[30vh]">
+                <div className="relative min-h-32 flex-1">
+                <ol className="absolute inset-0 flex flex-col gap-2 overflow-y-auto">
                   {[...state.bingoWinners].reverse().map(w => (
                     <li key={w.id} className={cn("pop-in font-round flex items-center gap-1 rounded-xl px-1.5 py-1 text-xs font-black sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3 sm:text-xl", w.order === 1 ? "bg-amber-300 text-stage" : "bg-magenta/15 text-white")}>
                       <span className={cn("font-display text-lg", w.order === 1 ? "text-stage" : "text-amber-300")}>{w.order === 1 ? "1st" : `${w.order}位`}</span>
-                      <span className="truncate">{w.name}</span>
-                      <span className="ml-auto hidden text-sm font-bold opacity-60 xl:inline">BINGO!</span>
+                      <span className="min-w-0 flex-1 break-all">{w.name}</span>
                     </li>
                   ))}
                 </ol>
+                </div>
               )}
             </div>
           </aside>
